@@ -1,7 +1,7 @@
 'use strict'
 
 const path = require('path')
-const { BrowserWindow, Menu, ipcMain, dialog, session, webContents } = require('electron')
+const { BrowserWindow, ipcMain, dialog, session, webContents } = require('electron')
 const pure = require('../shared/pure')
 const injector = require('./injector')
 const store = require('./store')
@@ -233,9 +233,10 @@ function registerIpc() {
   ipcMain.on('shield:intent', (event, msg) => handleIntent(event, msg))
   ipcMain.on('app:menu', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)
-    const menu = Menu.getApplicationMenu()
-    if (!win || win.isDestroyed() || !menu) return
-    menu.popup({ window: win })
+    if (!win || win.isDestroyed()) return
+    // 顶栏那个按钮弹的是「平铺的快捷菜单」，不是应用菜单那份五层嵌套。
+    // 导航按钮已经占了后退/前进/刷新/主页，再弹一份带视图和窗口的应用菜单只是噪音。
+    require('./menu').popupForToolbar(win)
   })
   ipcMain.on('nav:action', (event, action) => {
     const wc = event.sender

@@ -104,6 +104,7 @@ function focusMain() {
 
 function buildMenu() {
   const snap = store.snapshot()
+  const u = (snap.settings && snap.settings.unsloth) || { enabled: false }
   const template = [
     { label: '显示 Paratranz 窗口', click: focusMain },
     { label: '屏蔽管理…', click: () => manage.openManageWindow() },
@@ -112,6 +113,12 @@ function buildMenu() {
       type: 'checkbox',
       checked: !!(snap.reveal && snap.reveal.all),
       click: () => menu.toggleRevealAll()
+    },
+    {
+      label: '本地模型改道',
+      type: 'checkbox',
+      checked: u.enabled === true,
+      click: () => menu.toggleUnsloth()
     },
     { type: 'separator' }
   ]

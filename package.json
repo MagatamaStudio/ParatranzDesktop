@@ -13,7 +13,7 @@
     "prestart": "node scripts/ensure-electron.js",
     "preselftest": "node scripts/ensure-electron.js",
     "selftest": "electron . --selftest",
-    "test": "node test/run.js && node test/loader.js && node test/engine.js && node test/fetch.js && node test/notify.js && node test/injector.js && node test/plugins.js && node test/parity.js && node test/unsloth.js && node test/unsloth-e2e.js && node test/headless.js",
+    "test": "node test/run.js && node test/loader.js && node test/engine.js && node test/fetch.js && node test/notify.js && node test/injector.js && node test/plugins.js && node test/parity.js && node test/unsloth.js && node test/unsloth-e2e.js && node test/headless.js && node test/menu.js",
     "dist": "electron-builder --win --x64 --publish never"
   },
   "build": {
