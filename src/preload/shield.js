@@ -6,12 +6,47 @@ const { contextBridge, ipcRenderer } = require('electron')
 // 转成 IPC 请求。请求内容不可信（页面脚本也能 postMessage），所以真正的名单变更
 // 一定还要过主进程的原生确认框。
 window.addEventListener('message', (e) => {
-  if (e.source !== window || !e.data || e.data.channel !== 'pt-shield-intent') return
+  if (e.source !== window || !e.data) return
+
+  // ---------- 本地模型改道：页面 → 主进程 ----------
+  // 页面在 https 上，直连 http://127.0.0.1 会被 CORS/私有网络拦掉；API Key 也只该
+  // 留在主进程。所以请求统一走这条 IPC 隧道，页面侧只拿到结果。
+  if (e.data.channel === 'pt-unsloth-request') {
+    ipcRenderer.send('unsloth:request', {
+      id: e.data.id,
+      method: e.data.method,
+      path: e.data.path,
+      headers: e.data.headers,
+      body: e.data.body
+    })
+    return
+  }
+
+  if (e.data.channel !== 'pt-shield-intent') return
   ipcRenderer.send('shield:intent', {
     type: e.data.type,
     payload: e.data.payload,
     href: location.href
   })
+})
+
+// ---------- 本地模型改道：主进程 → 页面 ----------
+ipcRenderer.on('unsloth:chunk', (e, msg) => {
+  if (!msg || !msg.id) return
+  window.postMessage({ channel: 'pt-unsloth-chunk', id: msg.id, text: msg.text }, '*')
+})
+
+ipcRenderer.on('unsloth:res', (e, msg) => {
+  if (!msg || !msg.id) return
+  window.postMessage({
+    channel: 'pt-unsloth-response',
+    id: msg.id,
+    status: msg.status,
+    statusText: msg.statusText,
+    headers: msg.headers,
+    text: msg.text,
+    error: msg.error
+  }, '*')
 })
 
 contextBridge.exposeInMainWorld('ptShieldPage', { version: 1 })

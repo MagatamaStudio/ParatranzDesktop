@@ -95,6 +95,17 @@ function registerManageIpc() {
   })
   ipcMain.handle('plugins:open-folder', () => require('./plugins').openFolder())
 
+  // ---------- 本地模型（Unsloth）----------
+  ipcMain.handle('unsloth:probe', () => require('./unsloth').probe())
+  ipcMain.handle('unsloth:save', (e, patch) => {
+    store.updateSettings({ unsloth: patch || {} })
+    // 配置变了，已经在跑的页面立刻拿到新参数（不改名单，不用重登记 document-start 脚本）
+    for (const wc of require('electron').webContents.getAllWebContents()) {
+      if (!wc.isDestroyed()) require('./injector').pushUnslothConfig(wc)
+    }
+    return store.snapshot()
+  })
+
   ipcMain.handle('login:token', (e, msg) => require('./login').loginWithToken((msg && msg.account) || 'default', msg && msg.token))
   ipcMain.handle('login:whoami', (e, account) => require('./login').whoami(account || 'default'))
   ipcMain.handle('login:open-token-page', () => require('./login').openTokenPage())

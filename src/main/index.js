@@ -7,6 +7,7 @@ const manage = require('./manage')
 const menu = require('./menu')
 const tray = require('./tray')
 const notifications = require('./notifications')
+const unsloth = require('./unsloth')
 
 const gotLock = app.requestSingleInstanceLock()
 
@@ -22,6 +23,7 @@ if (!gotLock) {
     windows.setContextMenuHandler(menu.pageContextMenu)
     windows.registerIpc()
     manage.registerManageIpc()
+    unsloth.registerIpc()
     menu.installAppMenu()
     tray.installTray()
     const failedShortcuts = tray.installShortcuts()

@@ -107,6 +107,15 @@ function renderAccounts() {
   }
 }
 
+function renderUnsloth() {
+  const u = (snap && snap.settings && snap.settings.unsloth) || {}
+  $('unslothOn').checked = u.enabled === true
+  $('unslothBase').value = u.base || 'http://127.0.0.1:8888'
+  $('unslothKey').value = u.apiKey || ''
+  $('unslothModel').value = u.forceModel || ''
+  $('unslothRewrite').checked = u.rewriteModel !== false
+}
+
 function renderSettings() {
   const s = (snap && snap.settings) || {}
   $('revealAll').checked = !!(snap && snap.reveal && snap.reveal.all)
@@ -181,6 +190,7 @@ function apply(next) {
   renderUsers()
   renderAccounts()
   renderSettings()
+  renderUnsloth()
   renderLoginAccounts()
   renderPlugins()
   renderTarget()
@@ -265,6 +275,47 @@ function wire() {
     api.setSettings({ autoClearBlockedMail: e.target.checked })
   })
   $('dumpShapes').addEventListener('change', (e) => api.setSettings({ dumpShapes: e.target.checked }))
+
+  // ---------- 本地模型（Unsloth）----------
+  const saveUnsloth = (patch) => {
+    const u = (snap && snap.settings && snap.settings.unsloth) || {}
+    return api.unslothSave(Object.assign({
+      enabled: $('unslothOn').checked,
+      base: $('unslothBase').value.trim() || 'http://127.0.0.1:8888',
+      apiKey: $('unslothKey').value.trim(),
+      forceModel: $('unslothModel').value.trim(),
+      rewriteModel: $('unslothRewrite').checked
+    }, u, patch)).then((next) => {
+      if (next) { snap = next; apply() }
+      status('本地模型设置已保存')
+      return next
+    })
+  }
+  $('unslothOn').addEventListener('change', () => saveUnsloth({}))
+  $('unslothRewrite').addEventListener('change', () => saveUnsloth({}))
+  $('unslothSave').addEventListener('click', () => saveUnsloth({}))
+  $('unslothProbe').addEventListener('click', () => {
+    const btn = $('unslothProbe')
+    const out = $('unslothState')
+    btn.disabled = true
+    out.textContent = '正在连接…'
+    out.className = 'empty'
+    // 先保存再探，免得测的是旧地址
+    saveUnsloth({}).then(() => api.unslothProbe()).then((r) => {
+      btn.disabled = false
+      if (r && r.ok) {
+        out.textContent = '连接成功' + (r.model ? '，当前模型：' + r.model : '')
+        out.className = ''
+      } else {
+        out.textContent = '连接失败：' + ((r && r.error) || '未知错误')
+        out.className = 'err'
+      }
+    }).catch((e) => {
+      btn.disabled = false
+      out.textContent = '连接失败：' + String(e && e.message ? e.message : e)
+      out.className = 'err'
+    })
+  })
   $('export').addEventListener('click', () => api.exportList().then((r) => status(r.ok ? '已导出 ' + r.path : r.error, !r.ok)))
   $('import').addEventListener('click', () => api.importList().then((r) => {
     if (r.ok) status('导入完成，新增 ' + r.added + ' 条')

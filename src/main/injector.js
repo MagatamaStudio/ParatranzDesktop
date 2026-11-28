@@ -1,6 +1,7 @@
 'use strict'
 
 const loader = require('../inject/loader')
+const unslothLoader = require('../inject/unsloth-loader')
 
 // 注入时机是唯一硬约束：引擎必须赶在站点自己的脚本之前接管 fetch / XMLHttpRequest。
 // Electron 44 没有主世界 preload，所以首选 CDP 的 Page.addScriptToEvaluateOnNewDocument；
@@ -16,6 +17,30 @@ function randomToken() {
   return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
 }
 
+// 本地模型改道排在屏蔽引擎之后：引擎先接管 fetch/XHR，这一层再包一层，
+// 既保住屏蔽能力，又能把机器翻译请求送去本机 Unsloth。
+function unslothCode(sess) {
+  try {
+    const cfg = require('./unsloth').settings()
+    const payload = {
+      win: null,
+      config: {
+        enabled: cfg.enabled,
+        base: cfg.base,
+        forceModel: cfg.forceModel,
+        rewriteModel: cfg.rewriteModel,
+        hosts: cfg.hosts
+      },
+      handleName: sess.unslothHandle
+    }
+    // win/doc 留空由页面自己取 globalThis / document，这里不把主进程对象塞进去
+    return '(' + unslothLoader.functionSource() + ')(' + JSON.stringify(payload) + ');'
+  } catch (e) {
+    log('本地模型客户端构建失败：', String(e && e.message ? e.message : e))
+    return ''
+  }
+}
+
 function bootstrapCode(sess) {
   const config = { token: sess.token, handleName: sess.handle, mode: 'full', rules: sess.state }
   const engineCall = '(' + loader.functionSource() + ')(' + JSON.stringify(config) + ');'
@@ -27,8 +52,10 @@ function bootstrapCode(sess) {
   } catch (e) {
     console.log('[注入] 插件源码构建失败，本次只加载屏蔽引擎：', String(e && e.message ? e.message : e))
   }
+  const unsloth = unslothCode(sess)
   // 包一层 try/catch：executeJavaScript 只会报「脚本执行失败」，真实异常得自己捞回主进程
-  return 'window.__ptBootError=null;try{' + engineCall + (plugins ? '\n' + plugins : '') + '}catch(e){window.__ptBootError=String((e&&e.stack)||e)}'
+  return 'window.__ptBootError=null;try{' + engineCall + (plugins ? '\n' + plugins : '') +
+    (unsloth ? '\n' + unsloth : '') + '}catch(e){window.__ptBootError=String((e&&e.stack)||e)}'
 }
 
 async function readBootError(wc) {
@@ -42,6 +69,27 @@ async function readBootError(wc) {
 function updateCode(sess) {
   return 'window[' + JSON.stringify(sess.handle) + '] && window[' + JSON.stringify(sess.handle) + '](' +
     JSON.stringify(sess.state) + ', ' + JSON.stringify(sess.token) + ');'
+}
+
+// 本地模型配置变化时下发新参数（不改名单，不需要重登记 document-start 脚本）
+function pushUnslothConfig(wc) {
+  if (!wc || wc.isDestroyed()) return Promise.resolve(false)
+  let cfg
+  try {
+    cfg = require('./unsloth').settings()
+  } catch (e) {
+    return Promise.resolve(false)
+  }
+  const payload = {
+    enabled: cfg.enabled,
+    base: cfg.base,
+    forceModel: cfg.forceModel,
+    rewriteModel: cfg.rewriteModel,
+    hosts: cfg.hosts
+  }
+  return wc.executeJavaScript(
+    'window.__ptUnslothApply && window.__ptUnslothApply(' + JSON.stringify(payload) + ')'
+  ).then(() => true, () => false)
 }
 
 function withTimeout(promise, ms, label) {
@@ -98,7 +146,14 @@ function install(wc, state) {
   if (!wc || wc.isDestroyed()) return Promise.resolve('none')
   let sess = SESSIONS.get(wc)
   if (!sess) {
-    sess = { mode: 'none', token: randomToken(), handle: '__ptApply_' + randomToken(), state: state, watchingDomReady: false }
+    sess = {
+      mode: 'none',
+      token: randomToken(),
+      handle: '__ptApply_' + randomToken(),
+      unslothHandle: '__ptUnslothApply',
+      state: state,
+      watchingDomReady: false
+    }
     SESSIONS.set(wc, sess)
   }
   sess.state = state
@@ -239,4 +294,14 @@ function detachForDevTools(wc) {
   if (sess) sess.mode = 'none'
 }
 
-module.exports = { install, upgradeCdp, pushRules, refreshPlugins, refreshPluginsAll, mode, describe, detachForDevTools }
+module.exports = {
+  install,
+  upgradeCdp,
+  pushRules,
+  pushUnslothConfig,
+  refreshPlugins,
+  refreshPluginsAll,
+  mode,
+  describe,
+  detachForDevTools
+}

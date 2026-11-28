@@ -14,8 +14,31 @@ const DEFAULT_DOC = {
     closeToTray: true,
     revealScope: 'global',
     showPageFab: true,
-    autoClearBlockedMail: false
+    autoClearBlockedMail: false,
+    // 本地模型改道：默认关，免得没装 Unsloth 的人被无谓地改道
+    unsloth: {
+      enabled: false,
+      base: 'http://127.0.0.1:8888',
+      apiKey: '',
+      forceModel: '',
+      rewriteModel: true
+    }
   }
+}
+
+const DEFAULT_UNSLOTH = DEFAULT_DOC.settings.unsloth
+
+// 老版本升级上来的设置里没有 unsloth 这一块，逐字段补默认值
+function normalizeUnsloth(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const out = {
+    enabled: src.enabled === true,
+    base: typeof src.base === 'string' ? src.base : DEFAULT_UNSLOTH.base,
+    apiKey: typeof src.apiKey === 'string' ? src.apiKey : DEFAULT_UNSLOTH.apiKey,
+    forceModel: typeof src.forceModel === 'string' ? src.forceModel : DEFAULT_UNSLOTH.forceModel,
+    rewriteModel: src.rewriteModel !== false
+  }
+  return out
 }
 
 // 临时解除只活在内存里：重启后屏蔽自动恢复，不会留下「上次忘记关」的状态
@@ -48,7 +71,9 @@ function load() {
         projects: (raw.blocklist && raw.blocklist.projects) || [],
         users: (raw.blocklist && raw.blocklist.users) || []
       },
-      settings: Object.assign({}, DEFAULT_DOC.settings, raw.settings || {})
+      settings: Object.assign({}, DEFAULT_DOC.settings, raw.settings || {}, {
+        unsloth: normalizeUnsloth(raw.settings && raw.settings.unsloth)
+      })
     }
   } catch (e) {
     doc = JSON.parse(JSON.stringify(DEFAULT_DOC))
@@ -178,7 +203,12 @@ function revealUser(idOrName) {
 }
 
 function updateSettings(patch) {
-  doc.settings = Object.assign({}, doc.settings, patch || {})
+  const next = Object.assign({}, patch || {})
+  // unsloth 是嵌套对象：先和旧值合并再归一化，只传一半时不能把其余字段抹成默认
+  if (next.unsloth) {
+    next.unsloth = normalizeUnsloth(Object.assign({}, doc.settings.unsloth, next.unsloth))
+  }
+  doc.settings = Object.assign({}, doc.settings, next)
   save()
 }
 

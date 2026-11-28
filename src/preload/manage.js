@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('ptManage', {
   plugins: () => call('plugins:list'),
   togglePlugin: (msg) => call('plugins:toggle', msg),
   openPluginFolder: () => call('plugins:open-folder'),
+  unslothProbe: () => call('unsloth:probe'),
+  unslothSave: (patch) => call('unsloth:save', patch),
   onChanged: (fn) => {
     ipcRenderer.on('manage:changed', (e, snap) => fn(snap))
   }
