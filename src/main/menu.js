@@ -80,7 +80,9 @@ function toggleUnsloth() {
   store.updateSettings({ unsloth: { enabled: next } })
   if (unslothMenuItem) unslothMenuItem.checked = next
   try {
-    require('./unsloth').pushConfigAll()
+    // 重登记 document-start 脚本 + 下发到已开页面，两边都要，缺一个就会出现
+    // 「这次生效、下次重载又变回旧开关」
+    require('./injector').refreshUnslothAll().catch(() => {})
   } catch (e) {
     console.error('[菜单] 下发本地模型配置失败', e)
   }

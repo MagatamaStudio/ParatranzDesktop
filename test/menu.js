@@ -164,7 +164,6 @@ check('toggleUnsloth 写进了 store', store.snapshot().settings.unsloth.enabled
 // 翻回来，别影响后面的用例
 menu.toggleUnsloth()
 check('toggleUnsloth 可再次翻转', store.snapshot().settings.unsloth.enabled === before)
-
 // ---------------- 6) 应用菜单结构 ----------------
 lastAppMenu = null
 menu.installAppMenu()

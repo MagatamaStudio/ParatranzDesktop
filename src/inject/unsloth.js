@@ -470,5 +470,13 @@ module.exports = function unslothClient(config) {
     }
   }
 
+  // 页面里留一行可见的痕迹：出问题时能在控制台确认客户端到底装没装上。
+  // 装不上时最省事的判断方式是在控制台敲 __ptUnslothInfo()。
+  try {
+    if (enabled) {
+      w.console.log('[Unsloth] 本地模型改道已启用 → ' + BASE + '；查看状态：__ptUnslothInfo()')
+    }
+  } catch (e) {}
+
   return { ok: true, enabled: enabled, base: BASE }
 }

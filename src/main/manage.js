@@ -99,10 +99,9 @@ function registerManageIpc() {
   ipcMain.handle('unsloth:probe', () => require('./unsloth').probe())
   ipcMain.handle('unsloth:save', (e, patch) => {
     store.updateSettings({ unsloth: patch || {} })
-    // 配置变了，已经在跑的页面立刻拿到新参数（不改名单，不用重登记 document-start 脚本）
-    for (const wc of require('electron').webContents.getAllWebContents()) {
-      if (!wc.isDestroyed()) require('./injector').pushUnslothConfig(wc)
-    }
+    // 开关变了要重登记 document-start 脚本，否则之后新开/重载的页面拿到的还是旧快照；
+    // 已经打开的页面靠 pushUnslothConfig 当场生效
+    require('./injector').refreshUnslothAll().catch(() => {})
     return store.snapshot()
   })
 

@@ -193,6 +193,8 @@ try {
     injector.install(wc, { projectIds: [], userIds: [], revealAll: false, showPageFab: true }).then(() => {})
     check('injector: install 不抛错', true)
     check('injector: 导出了 pushUnslothConfig', typeof injector.pushUnslothConfig === 'function')
+    check('injector: 导出了 refreshUnsloth', typeof injector.refreshUnsloth === 'function')
+    check('injector: 导出了 refreshUnslothAll', typeof injector.refreshUnslothAll === 'function')
   }
 } catch (e) {
   check('injector: install', false, String(e && e.message ? e.message : e))
@@ -219,8 +221,79 @@ try {
   check('管理页与 preload 检查', false, String(e && e.message ? e.message : e))
 }
 
-Module._load = origLoad
-try { fs.rmSync(userData, { recursive: true, force: true }) } catch (e) {}
+function finish() {
+  Module._load = origLoad
+  try { fs.rmSync(userData, { recursive: true, force: true }) } catch (e) {}
 
-console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed')
-process.exit(failed ? 1 : 0)
+  console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed')
+  process.exit(failed ? 1 : 0)
+}
+
+// ---------------- document-start 脚本的容错与配置同步 ----------------
+// 这一组盯的是两个真实踩过的坑：
+//   1. 引擎在页面里抛错时，后面的插件和本地模型客户端不该一起被废掉（现在各自独立 try）
+//   2. 本地模型开关烤在 CDP 脚本里，改开关必须重登记，否则重载回来的页面是旧状态
+try {
+  const injector = loaded['src/main/injector']
+  const storeMod = loaded['src/main/store']
+
+  const wc = new FakeWebContents()
+  const cmds = []
+  const evaluated = []
+  wc.executeJavaScript = function (code) {
+    evaluated.push(code)
+    return Promise.resolve(true)
+  }
+  wc.debugger = {
+    attached: false,
+    attach() { this.attached = true },
+    detach() { this.attached = false },
+    on() {},
+    isAttached() { return this.attached },
+    sendCommand(method, params) {
+      cmds.push({ method: method, identifier: params && params.identifier, source: params && params.source })
+      if (method === 'Page.addScriptToEvaluateOnNewDocument') return Promise.resolve({ identifier: 's1' })
+      return Promise.resolve({})
+    }
+  }
+  wc.isDevToolsOpened = () => false
+  wc.removeListener = () => {}
+
+  storeMod.updateSettings({ unsloth: { enabled: true, base: 'http://127.0.0.1:8888' } })
+
+  injector.install(wc, { projectIds: [], userIds: [], revealAll: false, showPageFab: true })
+    .then(() => {
+      const src = (cmds.find((c) => c.method === 'Page.addScriptToEvaluateOnNewDocument') || {}).source || ''
+      check('bootstrap: 非空', src.length > 100, true)
+      // 引擎和客户端都被包在括号里：(function shieldEngine(...) ...
+      check('bootstrap: 引擎有独立的 try', src.indexOf('try{(function shieldEngine') >= 0, true)
+      check('bootstrap: 本地模型客户端有独立的 try', src.indexOf('try{(function unslothClient') >= 0, true)
+      check('bootstrap: 本地模型出错单独记录', src.indexOf('__ptUnslothBootError') >= 0, true)
+      check('bootstrap: 烤进了当前开关（enabled:true）', /"enabled":true/.test(src), true)
+
+      const before = cmds.length
+      const evalBefore = evaluated.length
+      storeMod.updateSettings({ unsloth: { enabled: false } })
+      return injector.refreshUnsloth(wc).then(() => {
+        const added = cmds.slice(before)
+        const rereg = added.filter((c) => c.method === 'Page.addScriptToEvaluateOnNewDocument')
+        check('refreshUnsloth: 重新注册了一份脚本', rereg.length === 1, rereg.length)
+        check('refreshUnsloth: 新脚本是关闭状态', /"enabled":false/.test(rereg[0].source), true)
+        check('refreshUnsloth: 也注销了旧脚本', added.some((c) => c.method === 'Page.removeScriptToEvaluateOnNewDocument'), true)
+        check('refreshUnsloth: 下发到了当前文档', evaluated.slice(evalBefore).some((c) => c.indexOf('__ptUnslothApply') >= 0), true)
+
+        return injector.refreshUnsloth(new FakeWebContents()).then((r) => {
+          // 没有会话的窗口：返回 false，且不抛
+          check('refreshUnsloth: 未安装窗口返回 falsy 不抛', !r, r)
+          finish()
+        })
+      })
+    })
+    .catch((e) => {
+      check('注入器异步流程', false, String(e && e.message ? e.message : e))
+      finish()
+    })
+} catch (e) {
+  check('注入器配置同步', false, String(e && e.message ? e.message : e))
+  finish()
+}
