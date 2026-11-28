@@ -8,13 +8,15 @@ const { contextBridge, ipcRenderer } = require('electron')
 window.addEventListener('message', (e) => {
   if (e.source !== window || !e.data) return
 
-  // ---------- 本地模型改道：页面 → 主进程 ----------
-  // 页面在 https 上，直连 http://127.0.0.1 会被 CORS/私有网络拦掉；API Key 也只该
-  // 留在主进程。所以请求统一走这条 IPC 隧道，页面侧只拿到结果。
-  if (e.data.channel === 'pt-unsloth-request') {
+  // ---------- 本机模型：https://127.0.0.1:<port> 改走 http ----------
+  // 网站的自定义模型只收 https 的 Base URL，而本机模型服务是纯 HTTP，
+  // 浏览器在 TLS 握手就会失败。请求统一走这条 IPC 隧道，由主进程用 http 发出去；
+  // 模型名和 API Key 都由网站自己填、自己发，我们不碰。
+  if (e.data.channel === 'pt-localmodel-request') {
     ipcRenderer.send('unsloth:request', {
       id: e.data.id,
       method: e.data.method,
+      port: e.data.port,
       path: e.data.path,
       headers: e.data.headers,
       body: e.data.body
@@ -30,16 +32,11 @@ window.addEventListener('message', (e) => {
   })
 })
 
-// ---------- 本地模型改道：主进程 → 页面 ----------
-ipcRenderer.on('unsloth:chunk', (e, msg) => {
-  if (!msg || !msg.id) return
-  window.postMessage({ channel: 'pt-unsloth-chunk', id: msg.id, text: msg.text }, '*')
-})
-
+// ---------- 本机模型：主进程 → 页面 ----------
 ipcRenderer.on('unsloth:res', (e, msg) => {
   if (!msg || !msg.id) return
   window.postMessage({
-    channel: 'pt-unsloth-response',
+    channel: 'pt-localmodel-response',
     id: msg.id,
     status: msg.status,
     statusText: msg.statusText,

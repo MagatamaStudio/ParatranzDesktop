@@ -115,10 +115,10 @@ function buildMenu() {
       click: () => menu.toggleRevealAll()
     },
     {
-      label: '本地模型改道',
+      label: '本机模型',
       type: 'checkbox',
       checked: u.enabled === true,
-      click: () => menu.toggleUnsloth()
+      click: () => menu.toggleLocalModel()
     },
     { type: 'separator' }
   ]

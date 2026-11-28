@@ -110,10 +110,7 @@ function renderAccounts() {
 function renderUnsloth() {
   const u = (snap && snap.settings && snap.settings.unsloth) || {}
   $('unslothOn').checked = u.enabled === true
-  $('unslothBase').value = u.base || 'http://127.0.0.1:8888'
-  $('unslothKey').value = u.apiKey || ''
-  $('unslothModel').value = u.forceModel || ''
-  $('unslothRewrite').checked = u.rewriteModel !== false
+  if ($('unslothPort')) $('unslothPort').value = u.port ? String(u.port) : ''
 }
 
 function renderSettings() {
@@ -276,38 +273,40 @@ function wire() {
   })
   $('dumpShapes').addEventListener('change', (e) => api.setSettings({ dumpShapes: e.target.checked }))
 
-  // ---------- 本地模型（Unsloth）----------
+  // ---------- 本机模型（https → http 转发）----------
   const saveUnsloth = (patch) => {
     const u = (snap && snap.settings && snap.settings.unsloth) || {}
+    const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
+    const port = Number(portText)
     return api.unslothSave(Object.assign({
-      enabled: $('unslothOn').checked,
-      base: $('unslothBase').value.trim() || 'http://127.0.0.1:8888',
-      apiKey: $('unslothKey').value.trim(),
-      forceModel: $('unslothModel').value.trim(),
-      rewriteModel: $('unslothRewrite').checked
-    }, u, patch)).then((next) => {
+      enabled: $('unslothOn').checked
+    }, u, port > 0 ? { port: Math.floor(port) } : {}, patch || {})).then((next) => {
       if (next) { snap = next; apply() }
-      status('本地模型设置已保存')
+      status('本机模型设置已保存')
       return next
     })
   }
   $('unslothOn').addEventListener('change', () => saveUnsloth({}))
-  $('unslothRewrite').addEventListener('change', () => saveUnsloth({}))
-  $('unslothSave').addEventListener('click', () => saveUnsloth({}))
+  if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
   $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')
     const out = $('unslothState')
+    const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
+    const port = Number(portText)
     btn.disabled = true
     out.textContent = '正在连接…'
     out.className = 'empty'
-    // 先保存再探，免得测的是旧地址
-    saveUnsloth({}).then(() => api.unslothProbe()).then((r) => {
+    api.unslothProbe(port > 0 ? Math.floor(port) : null).then((r) => {
       btn.disabled = false
       if (r && r.ok) {
-        out.textContent = '连接成功' + (r.model ? '，当前模型：' + r.model : '')
+        const list = (r.models || []).slice(0, 4).join('、')
+        out.textContent = '连接成功（端口 ' + r.port + '）' +
+          (list ? '，模型：' + list + ((r.models || []).length > 4 ? ' …' : '') : '') +
+          (r.note ? '；' + r.note : '')
         out.className = ''
       } else {
-        out.textContent = '连接失败：' + ((r && r.error) || '未知错误')
+        out.textContent = '连接失败：' + ((r && r.error) || '未知错误') +
+          '。本机模型服务开着吗？端口对吗？'
         out.className = 'err'
       }
     }).catch((e) => {

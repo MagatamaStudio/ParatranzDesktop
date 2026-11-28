@@ -119,7 +119,7 @@ check('顶栏菜单：除账号列表外不应有子菜单', nested.length === a
 // ---------------- 2) 顶栏菜单包含关键入口 ----------------
 check('顶栏菜单：有屏蔽当前页', names.some((n) => /屏蔽本|屏蔽此/.test(n)), names)
 check('顶栏菜单：有临时显示', names.some((n) => /临时显示/.test(n)))
-check('顶栏菜单：有本地模型开关', names.some((n) => /本地模型改道/.test(n)), names)
+check('顶栏菜单：有本机模型开关', names.some((n) => /本机模型/.test(n)), names)
 check('顶栏菜单：有屏蔽管理', names.some((n) => /屏蔽管理/.test(n)))
 check('顶栏菜单：有开发者工具', names.some((n) => /开发者工具/.test(n)))
 check('顶栏菜单：有退出', names.some((n) => /退出/.test(n)))
@@ -133,61 +133,56 @@ check('顶栏菜单：不该重复「重新加载」', !names.some((n) => /重�
 const sepCount = tpl.filter((i) => i && i.type === 'separator').length
 check('顶栏菜单：分隔线不超过 5 条', sepCount <= 5, sepCount)
 
-// ---------------- 4) 本地模型开关：勾选状态跟着设置走 ----------------
-const unslothItem = tpl.find((i) => i && /本地模型改道/.test(i.label || ''))
-check('顶栏菜单：本地模型项是 checkbox', unslothItem && unslothItem.type === 'checkbox')
-check('顶栏菜单：默认未勾选', unslothItem && unslothItem.checked === false)
+// ---------------- 4) 本机模型开关：勾选状态跟着设置走 ----------------
+const localItem = tpl.find((i) => i && /本机模型/.test(i.label || ''))
+check('顶栏菜单：本机模型项是 checkbox', localItem && localItem.type === 'checkbox')
+check('顶栏菜单：默认未勾选', localItem && localItem.checked === false)
+// 顶栏只有一个开关，不该再挂「设置…」那一行（要进设置请开屏蔽管理）
+check('顶栏菜单：本机模型只占一行', tpl.filter((i) => i && /本机模型/.test(i.label || '')).length === 1,
+  tpl.filter((i) => i && /本机模型/.test(i.label || '')).map((i) => i.label))
 
-store.updateSettings({ unsloth: { enabled: true, base: 'http://127.0.0.1:8888' } })
+store.updateSettings({ unsloth: { enabled: true } })
 lastPopup = null
 menu.popupForToolbar(fakeWin())
 const tpl2 = lastPopup.template
-const unslothItem2 = tpl2.find((i) => i && /本地模型改道/.test(i.label || ''))
-check('顶栏菜单：开启后勾选', unslothItem2 && unslothItem2.checked === true)
-// 勾选框已经表达了开关状态，标签上再挂「（已开）」是重复信息，属于要清理的杂乱
-check('顶栏菜单：标签不重复表达状态', unslothItem2 && !/已开|开启|关闭/.test(unslothItem2.label), unslothItem2 && unslothItem2.label)
-const settingRow = tpl2.find((i) => i && /本地模型设置/.test(i.label || ''))
-check('顶栏菜单：开启后设置项不再提示未启用', settingRow && !/未启用/.test(settingRow.label), settingRow && settingRow.label)
-
+const localItem2 = tpl2.find((i) => i && /本机模型/.test(i.label || ''))
+check('顶栏菜单：开启后勾选', localItem2 && localItem2.checked === true)
+// 勾选框已经表达了状态，标签上再挂「（已开）」是重复信息
+check('顶栏菜单：标签不重复表达状态', localItem2 && !/已开|开启|关闭/.test(localItem2.label), localItem2 && localItem2.label)
 store.updateSettings({ unsloth: { enabled: false } })
-lastPopup = null
-menu.popupForToolbar(fakeWin())
-const settingRowOff = lastPopup.template.find((i) => i && /本地模型设置/.test(i.label || ''))
-check('顶栏菜单：关闭时设置项提示未启用', settingRowOff && /未启用/.test(settingRowOff.label), settingRowOff && settingRowOff.label)
-store.updateSettings({ unsloth: { enabled: true } })
 
-// ---------------- 5) toggleUnsloth 能翻转并落库 ----------------
+// ---------------- 5) toggleLocalModel 能翻转并落库 ----------------
 const before = store.snapshot().settings.unsloth.enabled
-const after = menu.toggleUnsloth()
-check('toggleUnsloth 返回值是翻转后的状态', after === !before, { before, after })
-check('toggleUnsloth 写进了 store', store.snapshot().settings.unsloth.enabled === after)
+const after = menu.toggleLocalModel()
+check('toggleLocalModel 返回值是翻转后的状态', after === !before, { before, after })
+check('toggleLocalModel 写进了 store', store.snapshot().settings.unsloth.enabled === after)
 // 翻回来，别影响后面的用例
-menu.toggleUnsloth()
-check('toggleUnsloth 可再次翻转', store.snapshot().settings.unsloth.enabled === before)
+menu.toggleLocalModel()
+check('toggleLocalModel 可再次翻转', store.snapshot().settings.unsloth.enabled === before)
 // ---------------- 6) 应用菜单结构 ----------------
 lastAppMenu = null
 menu.installAppMenu()
 check('应用菜单：装上了', Boolean(lastAppMenu))
 const appTpl = lastAppMenu.__template
 const appNames = appTpl.map((i) => i.label)
-check('应用菜单：顶层是 文件/屏蔽/本地模型/视图/窗口/帮助',
-  JSON.stringify(appNames) === JSON.stringify(['文件', '屏蔽', '本地模型', '视图', '窗口', '帮助']), appNames)
+check('应用菜单：顶层是 文件/屏蔽/本机模型/视图/窗口/帮助',
+  JSON.stringify(appNames) === JSON.stringify(['文件', '屏蔽', '本机模型', '视图', '窗口', '帮助']), appNames)
 
-const localMenu = appTpl.find((i) => i.label === '本地模型')
-check('应用菜单：本地模型栏存在', Boolean(localMenu))
+const localMenu = appTpl.find((i) => i.label === '本机模型')
+check('应用菜单：本机模型栏存在', Boolean(localMenu))
 const localLabels = (localMenu.submenu || []).map((i) => i.label)
-check('应用菜单：本地模型栏有开关', localLabels.some((n) => /启用本地模型改道/.test(n)), localLabels)
-check('应用菜单：本地模型栏有设置入口', localLabels.some((n) => /设置/.test(n)), localLabels)
+check('应用菜单：本机模型栏有开关', localLabels.some((n) => /允许连接/.test(n)), localLabels)
+check('应用菜单：本机模型栏有设置入口', localLabels.some((n) => /设置/.test(n)), localLabels)
 
 const allAppLabels = flatLabels(appTpl)
 check('应用菜单：没有重复的「打开屏蔽管理」', allAppLabels.filter((n) => /打开屏蔽管理/.test(n)).length === 0, allAppLabels.filter((n) => /屏蔽管理/.test(n)))
 check('应用菜单：屏蔽管理统一叫「屏蔽管理…」', allAppLabels.filter((n) => /屏蔽管理/.test(n)).every((n) => n === '屏蔽管理…'),
   allAppLabels.filter((n) => /屏蔽管理/.test(n)))
 
-// ---------------- 7) 两个菜单的本地模型开关共享同一份状态 ----------------
+// ---------------- 7) 两个菜单的本机模型开关共享同一份状态 ----------------
 store.updateSettings({ unsloth: { enabled: true } })
-menu.syncMenuRevealState()   // 内部同时同步 unsloth 勾选
-const localToggle = appTpl.find((i) => i.label === '本地模型').submenu.find((i) => /启用本地模型改道/.test(i.label))
+menu.syncMenuRevealState()   // 内部同时同步本机模型的勾选
+const localToggle = appTpl.find((i) => i.label === '本机模型').submenu.find((i) => /允许连接/.test(i.label))
 check('应用菜单：sync 后勾选与 store 一致', localToggle.checked === true)
 
 // ---------------- 8) 右键菜单不受影响 ----------------

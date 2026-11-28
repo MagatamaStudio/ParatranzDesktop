@@ -1,7 +1,7 @@
 'use strict'
 
 const loader = require('../inject/loader')
-const unslothLoader = require('../inject/unsloth-loader')
+const localModelLoader = require('../inject/localmodel-loader')
 
 // 注入时机是唯一硬约束：引擎必须赶在站点自己的脚本之前接管 fetch / XMLHttpRequest。
 // Electron 44 没有主世界 preload，所以首选 CDP 的 Page.addScriptToEvaluateOnNewDocument；
@@ -17,41 +17,30 @@ function randomToken() {
   return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
 }
 
-// 本地模型改道排在屏蔽引擎之后：引擎先接管 fetch/XHR，这一层再包一层，
-// 既保住屏蔽能力，又能把机器翻译请求送去本机 Unsloth。
+// 本机模型改道排在屏蔽引擎之后：引擎先接管 fetch/XHR，这一层再包一层，
+// 既保住屏蔽能力，又能在请求离开页面之前把 https://127.0.0.1:<port> 换成 http。
 //
-// 注意：这里的配置会被烤进 document-start 脚本，是一次性快照。用户之后在设置里
-// 改开关，这个字符串不会自己更新 —— 所以 watchDomReady 每次都会再补一次下发，
-// 设置页保存时也会重登记（refreshUnsloth），否则重载回来的页面会带着旧开关。
-function unslothPayload() {
+// 注意：开关会被烤进 document-start 脚本，是一次性快照。用户之后改设置不会自己更新，
+// 所以 watchDomReady 每次都要补一次下发，设置页保存时也要重登记，否则重载回来的
+// 页面会带着旧开关。
+function localModelPayload() {
   try {
     const cfg = require('./unsloth').settings()
-    return {
-      enabled: cfg.enabled,
-      base: cfg.base,
-      forceModel: cfg.forceModel,
-      rewriteModel: cfg.rewriteModel,
-      hosts: cfg.hosts
-    }
+    return { enabled: cfg.enabled }
   } catch (e) {
-    log('读取本地模型配置失败：', String(e && e.message ? e.message : e))
+    log('读取本机模型配置失败：', String(e && e.message ? e.message : e))
     return null
   }
 }
 
-function unslothCode(sess) {
+function localModelCode(sess) {
   try {
-    const payload = unslothPayload()
+    const payload = localModelPayload()
     if (!payload) return ''
-    const call = {
-      win: null,
-      config: payload,
-      handleName: sess.unslothHandle
-    }
-    // win/doc 留空由页面自己取 globalThis / document，这里不把主进程对象塞进去
-    return '(' + unslothLoader.functionSource() + ')(' + JSON.stringify(call) + ');'
+    const call = { win: null, config: payload, handleName: sess.localModelHandle }
+    return '(' + localModelLoader.functionSource() + ')(' + JSON.stringify(call) + ');'
   } catch (e) {
-    log('本地模型客户端构建失败：', String(e && e.message ? e.message : e))
+    log('本机模型客户端构建失败：', String(e && e.message ? e.message : e))
     return ''
   }
 }
@@ -67,13 +56,13 @@ function bootstrapCode(sess) {
   } catch (e) {
     console.log('[注入] 插件源码构建失败，本次只加载屏蔽引擎：', String(e && e.message ? e.message : e))
   }
-  const unsloth = unslothCode(sess)
-  // 三段各自独立 try：引擎在页面里抛错不应该连带把本地模型客户端也一起废掉，
-  // 反之亦然。之前只有一个 try，任何一段出错后面全部不执行。
+  const localModel = localModelCode(sess)
+  // 三段各自独立 try：引擎在页面里抛错不应该连带把插件和本机模型客户端也一起废掉，
+  // 反过来也一样。之前只有一个 try，任何一段出错后面全部不执行。
   return 'window.__ptBootError=null;' +
     'try{' + engineCall + '}catch(e){window.__ptBootError=String((e&&e.stack)||e)}' +
     (plugins ? '\ntry{' + plugins + '}catch(e){console.warn("[注入] 插件出错",e)}' : '') +
-    (unsloth ? '\ntry{' + unsloth + '}catch(e){window.__ptUnslothBootError=String((e&&e.stack)||e)}' : '')
+    (localModel ? '\ntry{' + localModel + '}catch(e){window.__ptLocalModelBootError=String((e&&e.stack)||e)}' : '')
 }
 
 async function readBootError(wc) {
@@ -89,36 +78,36 @@ function updateCode(sess) {
     JSON.stringify(sess.state) + ', ' + JSON.stringify(sess.token) + ');'
 }
 
-// 本地模型配置变化时下发新参数（不改名单，不需要重登记 document-start 脚本）
-function pushUnslothConfig(wc) {
+// 本机模型开关变化时下发新参数（不改名单，不需要重登记 document-start 脚本）
+function pushLocalModelConfig(wc) {
   if (!wc || wc.isDestroyed()) return Promise.resolve(false)
-  const payload = unslothPayload()
+  const payload = localModelPayload()
   if (!payload) return Promise.resolve(false)
   return wc.executeJavaScript(
-    'window.__ptUnslothApply && window.__ptUnslothApply(' + JSON.stringify(payload) + ')'
+    'window.__ptLocalModelApply && window.__ptLocalModelApply(' + JSON.stringify(payload) + ')'
   ).then(() => true, () => false)
 }
 
 // 开关变了之后重登记 document-start 脚本：光下发只影响「已经打开的页面」，
 // 之后新开或重载的窗口拿到的仍是旧快照。这里把新配置烤进脚本重新注册。
-function refreshUnsloth(wc) {
+function refreshLocalModel(wc) {
   const sess = SESSIONS.get(wc)
   if (!sess || wc.isDestroyed()) return Promise.resolve(false)
   if (sess.mode === 'cdp' && sess.scriptId && wc.debugger && wc.debugger.isAttached()) {
     return reregisterBootstrap(wc, sess)
-      .then(() => pushUnslothConfig(wc))
+      .then(() => pushLocalModelConfig(wc))
       .catch((e) => {
-        log('本地模型配置重登记失败：', String(e && e.message ? e.message : e))
-        return pushUnslothConfig(wc)
+        log('本机模型配置重登记失败：', String(e && e.message ? e.message : e))
+        return pushLocalModelConfig(wc)
       })
   }
-  return pushUnslothConfig(wc)
+  return pushLocalModelConfig(wc)
 }
 
-function refreshUnslothAll() {
+function refreshLocalModelAll() {
   const out = []
   for (const wc of require('electron').webContents.getAllWebContents()) {
-    if (!wc.isDestroyed() && SESSIONS.get(wc)) out.push(refreshUnsloth(wc))
+    if (!wc.isDestroyed() && SESSIONS.get(wc)) out.push(refreshLocalModel(wc))
   }
   return Promise.all(out)
 }
@@ -149,7 +138,7 @@ function watchDomReady(wc, sess) {
       wc.executeJavaScript(updateCode(sess)).catch(() => {})
       // 本地模型的开关同理：CDP 脚本里的 enabled 是注册那一刻的值，
       // 用户中途打开开关后新开的页面拿不到。这里每次 dom-ready 都补一次。
-      pushUnslothConfig(wc).catch(() => {})
+      pushLocalModelConfig(wc).catch(() => {})
       return
     }
     log('dom-ready 兜底注入', sess.mode)
@@ -160,7 +149,7 @@ function watchDomReady(wc, sess) {
       })
       .catch((e) => log('兜底注入失败', String(e && e.message ? e.message : e)))
     wc.executeJavaScript(updateCode(sess)).catch(() => {})
-    pushUnslothConfig(wc).catch(() => {})
+    pushLocalModelConfig(wc).catch(() => {})
   })
 }
 
@@ -185,7 +174,7 @@ function install(wc, state) {
       mode: 'none',
       token: randomToken(),
       handle: '__ptApply_' + randomToken(),
-      unslothHandle: '__ptUnslothApply',
+      localModelHandle: '__ptLocalModelApply',
       state: state,
       watchingDomReady: false
     }
@@ -333,9 +322,9 @@ module.exports = {
   install,
   upgradeCdp,
   pushRules,
-  pushUnslothConfig,
-  refreshUnsloth,
-  refreshUnslothAll,
+  pushLocalModelConfig,
+  refreshLocalModel,
+  refreshLocalModelAll,
   refreshPlugins,
   refreshPluginsAll,
   mode,

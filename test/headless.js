@@ -100,7 +100,7 @@ const modules = [
   'src/shared/unsloth',
   'src/main/store',
   'src/inject/loader',
-  'src/inject/unsloth-loader',
+  'src/inject/localmodel-loader',
   'src/main/injector',
   'src/main/plugins',
   'src/main/unsloth',
@@ -121,7 +121,7 @@ for (const m of modules) {
   }
 }
 
-// ---------------- store 的 unsloth 默认值与归一化 ----------------
+// ---------------- store 的本机模型开关 ----------------
 const store = loaded['src/main/store']
 if (store) {
   try {
@@ -129,47 +129,49 @@ if (store) {
     const snap = store.snapshot()
     check('store: 有 unsloth 设置块', Boolean(snap.settings.unsloth), snap.settings && Object.keys(snap.settings))
     check('store: 默认关闭', snap.settings.unsloth.enabled === false)
-    check('store: 默认地址', snap.settings.unsloth.base, 'http://127.0.0.1:8888')
+    check('store: 只有 enabled 一个字段', JSON.stringify(Object.keys(snap.settings.unsloth)), '["enabled"]')
 
-    store.updateSettings({ unsloth: { enabled: true, base: 'http://127.0.0.1:9999', apiKey: 'sk-x' } })
+    store.updateSettings({ unsloth: { enabled: true } })
     const snap2 = store.snapshot()
     check('store: 能写入 enabled', snap2.settings.unsloth.enabled === true)
-    check('store: 能写入 base', snap2.settings.unsloth.base, 'http://127.0.0.1:9999')
-    check('store: 能写入 apiKey', snap2.settings.unsloth.apiKey, 'sk-x')
-    check('store: 未传的字段补默认（rewriteModel 仍为 true）', snap2.settings.unsloth.rewriteModel === true)
 
     // 只传一半字段时不能把其余字段抹成 undefined
-    store.updateSettings({ unsloth: { enabled: false } })
+    store.updateSettings({ unsloth: {} })
     const snap3 = store.snapshot()
-    check('store: 半更新不抹掉 base', snap3.settings.unsloth.base, 'http://127.0.0.1:9999')
-    check('store: 半更新不抹掉 apiKey', snap3.settings.unsloth.apiKey, 'sk-x')
+    check('store: 空更新不关掉开关', snap3.settings.unsloth.enabled, true)
+
+    // 老版本设置里带了 base / apiKey / forceModel，升级上来应当被丢掉
+    store.updateSettings({ unsloth: { enabled: true, base: 'http://x', apiKey: 'k', forceModel: 'm' } })
+    const snap4 = store.snapshot()
+    check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled"]')
   } catch (e) {
     check('store 读写', false, String(e && e.message ? e.message : e))
   }
 }
 
-// ---------------- 改道客户端的注入源码可编译 ----------------
+// ---------------- 本机模型客户端的注入源码可编译 ----------------
 try {
-  const uLoader = require(path.join(root, 'src/inject/unsloth-loader'))
-  const src = uLoader.functionSource()
-  check('unsloth 注入源码是函数字面量', src.startsWith('function'))
+  const lmLoader = require(path.join(root, 'src/inject/localmodel-loader'))
+  const src = lmLoader.functionSource()
+  check('localmodel 注入源码是函数字面量', src.startsWith('function'))
   const fn = new Function('return (' + src + ')')()
-  check('unsloth 注入源码可编译', typeof fn === 'function')
+  check('localmodel 注入源码可编译', typeof fn === 'function')
 } catch (e) {
-  check('unsloth 注入源码', false, String(e && e.message ? e.message : e))
+  check('localmodel 注入源码', false, String(e && e.message ? e.message : e))
 }
 
 // ---------------- 主进程侧能注册 IPC ----------------
 try {
-  const unsloth = loaded['src/main/unsloth']
-  if (unsloth) {
-    unsloth.registerIpc()
-    check('unsloth: 注册了 unsloth:request', (listeners['unsloth:request'] || []).length > 0)
-    const cfg = unsloth.settings()
-    check('unsloth: settings 返回合法配置', typeof cfg.base === 'string' && typeof cfg.enabled === 'boolean', cfg)
+  const lm = loaded['src/main/unsloth']
+  if (lm) {
+    lm.registerIpc()
+    check('localmodel: 注册了 unsloth:request', (listeners['unsloth:request'] || []).length > 0)
+    const cfg = lm.settings()
+    check('localmodel: settings 返回合法配置', typeof cfg.enabled === 'boolean', cfg)
+    check('localmodel: 导出了 probe', typeof lm.probe === 'function')
   }
 } catch (e) {
-  check('unsloth IPC 注册', false, String(e && e.message ? e.message : e))
+  check('localmodel IPC 注册', false, String(e && e.message ? e.message : e))
 }
 
 // ---------------- manage 的 IPC 都挂上了 ----------------
@@ -192,9 +194,9 @@ try {
     const wc = new FakeWebContents()
     injector.install(wc, { projectIds: [], userIds: [], revealAll: false, showPageFab: true }).then(() => {})
     check('injector: install 不抛错', true)
-    check('injector: 导出了 pushUnslothConfig', typeof injector.pushUnslothConfig === 'function')
-    check('injector: 导出了 refreshUnsloth', typeof injector.refreshUnsloth === 'function')
-    check('injector: 导出了 refreshUnslothAll', typeof injector.refreshUnslothAll === 'function')
+    check('injector: 导出了 pushLocalModelConfig', typeof injector.pushLocalModelConfig === 'function')
+    check('injector: 导出了 refreshLocalModel', typeof injector.refreshLocalModel === 'function')
+    check('injector: 导出了 refreshLocalModelAll', typeof injector.refreshLocalModelAll === 'function')
   }
 } catch (e) {
   check('injector: install', false, String(e && e.message ? e.message : e))
@@ -203,7 +205,7 @@ try {
 // ---------------- 管理页 DOM 里的新元素 id 都存在 ----------------
 try {
   const html = fs.readFileSync(path.join(root, 'src/ui/manage.html'), 'utf8')
-  const ids = ['unslothOn', 'unslothBase', 'unslothKey', 'unslothModel', 'unslothRewrite', 'unslothProbe', 'unslothSave', 'unslothState']
+  const ids = ['unslothOn', 'unslothPort', 'unslothProbe', 'unslothState']
   for (const id of ids) check('manage.html 有 #' + id, html.includes('id="' + id + '"'))
 
   const js = fs.readFileSync(path.join(root, 'src/ui/manage.js'), 'utf8')
@@ -214,9 +216,10 @@ try {
   check('manage preload 暴露了 unslothSave', preload.includes('unslothSave'))
 
   const shield = fs.readFileSync(path.join(root, 'src/preload/shield.js'), 'utf8')
-  check('shield preload 转发 pt-unsloth-request', shield.includes('pt-unsloth-request'))
-  check('shield preload 回传 pt-unsloth-response', shield.includes('pt-unsloth-response'))
-  check('shield preload 回传 pt-unsloth-chunk', shield.includes('pt-unsloth-chunk'))
+  check('shield preload 转发 pt-localmodel-request', shield.includes('pt-localmodel-request'))
+  check('shield preload 回传 pt-localmodel-response', shield.includes('pt-localmodel-response'))
+  // 本机模型只做一次请求一次响应，没有流式分流那条通道了
+  check('shield preload 不再有 chunk 分流', !shield.includes('pt-localmodel-chunk'))
 } catch (e) {
   check('管理页与 preload 检查', false, String(e && e.message ? e.message : e))
 }
@@ -267,24 +270,24 @@ try {
       check('bootstrap: 非空', src.length > 100, true)
       // 引擎和客户端都被包在括号里：(function shieldEngine(...) ...
       check('bootstrap: 引擎有独立的 try', src.indexOf('try{(function shieldEngine') >= 0, true)
-      check('bootstrap: 本地模型客户端有独立的 try', src.indexOf('try{(function unslothClient') >= 0, true)
-      check('bootstrap: 本地模型出错单独记录', src.indexOf('__ptUnslothBootError') >= 0, true)
+      check('bootstrap: 本地模型客户端有独立的 try', src.indexOf('try{(function localModelClient') >= 0, true)
+      check('bootstrap: 本地模型出错单独记录', src.indexOf('__ptLocalModelBootError') >= 0, true)
       check('bootstrap: 烤进了当前开关（enabled:true）', /"enabled":true/.test(src), true)
 
       const before = cmds.length
       const evalBefore = evaluated.length
       storeMod.updateSettings({ unsloth: { enabled: false } })
-      return injector.refreshUnsloth(wc).then(() => {
+      return injector.refreshLocalModel(wc).then(() => {
         const added = cmds.slice(before)
         const rereg = added.filter((c) => c.method === 'Page.addScriptToEvaluateOnNewDocument')
-        check('refreshUnsloth: 重新注册了一份脚本', rereg.length === 1, rereg.length)
-        check('refreshUnsloth: 新脚本是关闭状态', /"enabled":false/.test(rereg[0].source), true)
-        check('refreshUnsloth: 也注销了旧脚本', added.some((c) => c.method === 'Page.removeScriptToEvaluateOnNewDocument'), true)
-        check('refreshUnsloth: 下发到了当前文档', evaluated.slice(evalBefore).some((c) => c.indexOf('__ptUnslothApply') >= 0), true)
+        check('refreshLocalModel: 重新注册了一份脚本', rereg.length === 1, rereg.length)
+        check('refreshLocalModel: 新脚本是关闭状态', /"enabled":false/.test(rereg[0].source), true)
+        check('refreshLocalModel: 也注销了旧脚本', added.some((c) => c.method === 'Page.removeScriptToEvaluateOnNewDocument'), true)
+        check('refreshLocalModel: 下发到了当前文档', evaluated.slice(evalBefore).some((c) => c.indexOf('__ptLocalModelApply') >= 0), true)
 
-        return injector.refreshUnsloth(new FakeWebContents()).then((r) => {
+        return injector.refreshLocalModel(new FakeWebContents()).then((r) => {
           // 没有会话的窗口：返回 false，且不抛
-          check('refreshUnsloth: 未安装窗口返回 falsy 不抛', !r, r)
+          check('refreshLocalModel: 未安装窗口返回 falsy 不抛', !r, r)
           finish()
         })
       })

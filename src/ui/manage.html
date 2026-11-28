@@ -89,23 +89,16 @@
   </section>
 
   <section>
-    <h2>本地模型（Unsloth Studio）</h2>
-    <p class="hint">把站点的机器翻译请求改道到本机的 Unsloth Studio 模型。站点的系统提示词、翻译方向、是否流式都原样保留，这里只换「请求发去哪」和「用哪个模型」。API Key 只存在客户端主进程，页面脚本读不到。</p>
-    <label><input type="checkbox" id="unslothOn"> 启用本地模型改道</label>
+    <h2>本机模型</h2>
+    <p class="hint">网站的「自定义模型」只收 http/https 的 Base URL，而 https 页面上访问 127.0.0.1 会被浏览器拦（填 http 是混合内容，填 https 是 TLS 握手失败）。打开这一项，发往本机带端口的请求会改由客户端用 http 转发，能直接连上本机的模型服务。</p>
+    <p class="hint">模型名、API Key、Base URL 都在 <b>网站自己的设置 → 自定义模型</b> 里填，这里不碰。本项只负责把请求送出去。</p>
+    <label><input type="checkbox" id="unslothOn"> 允许连接本机模型服务（127.0.0.1 / localhost）</label>
     <div class="add-row">
-      <input type="text" id="unslothBase" placeholder="http://127.0.0.1:8888" size="34">
+      <input type="text" id="unslothPort" placeholder="端口（留空则自动试 8888 / 11434 / 8000 / 1234）" size="34">
       <button id="unslothProbe" class="ghost">测试连接</button>
       <span id="unslothState" class="empty"></span>
     </div>
-    <div class="add-row">
-      <input type="text" id="unslothKey" placeholder="API Key（sk-unsloth-…，留空则用桌面密钥自动换取）" size="34">
-    </div>
-    <div class="add-row">
-      <input type="text" id="unslothModel" placeholder="强制模型（留空 = 自动跟随已加载模型）" size="34">
-      <button id="unslothSave">保存</button>
-    </div>
-    <label><input type="checkbox" id="unslothRewrite"> 把模型名改写成本机已加载的那个（强烈建议开）</label>
-    <p class="hint">站点里模型下拉是它自己的清单，选什么都没有关系——开了上一项，请求里的 model 会被替换成本机真实模型。开关和地址改完立刻生效；已经打开的页面若没反应，重载一次站点窗口即可。</p>
+    <p class="hint">打开之后，在网站里把自定义模型的 Base URL 填成 <code>http://127.0.0.1:8888/v1</code>，模型名填本机模型的名字，Key 按需填。改完开关立刻生效，已打开的页面若没反应就重载一次。</p>
   </section>
 
   <section>

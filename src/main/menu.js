@@ -7,7 +7,7 @@ const manage = require('./manage')
 const pure = require('../shared/pure')
 
 let revealMenuItem = null
-let unslothMenuItem = null
+let localModelMenuItem = null
 
 function accountLabel(account) {
   if (!account || account === 'default') return '默认窗口'
@@ -67,24 +67,23 @@ function toggleRevealAll() {
   if (revealMenuItem) revealMenuItem.checked = next
 }
 
-function unslothSettings() {
+function localModelSettings() {
   const s = store.snapshot().settings
-  return (s && s.unsloth) || { enabled: false, base: '', forceModel: '' }
+  return (s && s.unsloth) || { enabled: false }
 }
 
-// 顶栏那个按钮弹的菜单开/关本地模型改道：改完立刻下发到所有已开的页面，
+// 开/关本机模型转发：改完立刻重登记 document-start 脚本并下发到已开页面，
 // 不用去设置页翻一遍。返回值给菜单项同步勾选状态。
-function toggleUnsloth() {
-  const cur = unslothSettings()
+function toggleLocalModel() {
+  const cur = localModelSettings()
   const next = !(cur.enabled === true)
   store.updateSettings({ unsloth: { enabled: next } })
-  if (unslothMenuItem) unslothMenuItem.checked = next
+  if (localModelMenuItem) localModelMenuItem.checked = next
   try {
-    // 重登记 document-start 脚本 + 下发到已开页面，两边都要，缺一个就会出现
-    // 「这次生效、下次重载又变回旧开关」
-    require('./injector').refreshUnslothAll().catch(() => {})
+    // 重登记 + 下发，两边都要，缺一个就会出现「这次生效、下次重载又变回旧开关」
+    require('./injector').refreshLocalModelAll().catch(() => {})
   } catch (e) {
-    console.error('[菜单] 下发本地模型配置失败', e)
+    console.error('[菜单] 下发本机模型配置失败', e)
   }
   return next
 }
@@ -99,7 +98,7 @@ function toggleUnsloth() {
 // ---------------------------------------------------------------------------
 function toolbarTemplate(win) {
   const snap = store.snapshot()
-  const u = unslothSettings()
+  const u = localModelSettings()
   const target = currentPageTarget(win)
   const items = []
 
@@ -120,17 +119,13 @@ function toolbarTemplate(win) {
     click: toggleRevealAll
   })
 
-  // —— 第二段：本地模型 ——
+  // —— 第二段：本机模型（只有一个开关，不加「设置…」那行）——
   items.push({ type: 'separator' })
   items.push({
-    label: '本地模型改道',
+    label: '本机模型',
     type: 'checkbox',
     checked: u.enabled === true,
-    click: toggleUnsloth
-  })
-  items.push({
-    label: '本地模型设置…' + (u.enabled ? '' : '（未启用）'),
-    click: () => manage.openManageWindow()
+    click: toggleLocalModel
   })
 
   // —— 第三段：去别处 ——
@@ -236,15 +231,15 @@ function installAppMenu() {
       ]
     },
     {
-      label: '本地模型',
+      label: '本机模型',
       submenu: [
-        unslothMenuItem = {
-          label: '启用本地模型改道',
+        localModelMenuItem = {
+          label: '允许连接本机模型服务',
           type: 'checkbox',
-          checked: unslothSettings().enabled === true,
-          click: toggleUnsloth
+          checked: localModelSettings().enabled === true,
+          click: toggleLocalModel
         },
-        { label: '本地模型设置…', click: () => manage.openManageWindow() }
+        { label: '本机模型设置…', click: () => manage.openManageWindow() }
       ]
     },
     {
@@ -287,7 +282,7 @@ function installAppMenu() {
 
 function syncMenuRevealState() {
   if (revealMenuItem) revealMenuItem.checked = !!(store.snapshot().reveal && store.snapshot().reveal.all)
-  if (unslothMenuItem) unslothMenuItem.checked = unslothSettings().enabled === true
+  if (localModelMenuItem) localModelMenuItem.checked = localModelSettings().enabled === true
 }
 
 module.exports = {
@@ -296,7 +291,7 @@ module.exports = {
   pageContextMenu,
   syncMenuRevealState,
   toggleRevealAll,
-  toggleUnsloth,
+  toggleLocalModel,
   currentPageTarget,
   blockCurrentPage
 }

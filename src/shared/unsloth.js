@@ -1,53 +1,23 @@
 'use strict'
 
-// 本地模型（Unsloth Studio）接入的纯逻辑：判定哪些请求该改道、怎么改、模型名怎么挑。
-// 这里不碰网络也不碰 Electron，方便单测；页面里那份实现见 src/inject/unsloth.js，
-// test/unsloth.js 会拿同一批样本比对两边，防止两份实现跑偏。
-
-const DEFAULT_BASE = 'http://127.0.0.1:8888'
-
-// 站点把 Base URL 留成云端地址时，这些域名也一并改道。用户把 Base URL 填成本机时用不上。
-const DEFAULT_HOSTS = [
-  'api.openai.com',
-  'api.deepseek.com',
-  'api.anthropic.com',
-  'api.moonshot.cn',
-  'dashscope.aliyuncs.com',
-  'open.bigmodel.cn',
-  'api.siliconflow.cn'
-]
+// 本机模型接入的判定逻辑：认出「该从页面里截走、由主进程用 http 发出去」的地址。
+//
+// 为什么必须截走：
+//   · 填 https://127.0.0.1:8888 —— 本机模型服务是纯 HTTP，TLS 握手直接失败（EPROTO）
+//   · 填 http://127.0.0.1:8888  —— https 页面上是混合内容，浏览器直接拦
+//   两条路都到不了服务端，所以不管哪种写法，请求都得从页面里换条通道出去。
+//
+// 只管「本机 + 带端口」这一条判据：云端域名照常交给浏览器，本站自己的接口也不碰。
+// 模型名、API Key、Base URL 全由网站自己的「自定义模型」负责，这里不改请求体、
+// 不改响应、不动鉴权头。
 
 const DEFAULTS = {
-  enabled: true,
-  base: DEFAULT_BASE,
-  apiKey: '',
-  forceModel: '',
-  rewriteModel: true,
-  hosts: DEFAULT_HOSTS
-}
-
-const CHAT_RE = /^\/(v\d+\/)?(chat\/completions|completions|messages|responses|embeddings)\/?$/
-const MODELS_RE = /^\/(v\d+\/)?models\/?$/
-
-function trimBase(value) {
-  const text = String(value == null ? '' : value).trim()
-  if (!text) return DEFAULT_BASE
-  return text.replace(/\/+$/, '')
+  enabled: false
 }
 
 function normalizeConfig(patch) {
   const src = patch && typeof patch === 'object' ? patch : {}
-  const hosts = Array.isArray(src.hosts)
-    ? src.hosts.map((h) => String(h || '').trim().toLowerCase()).filter(Boolean)
-    : DEFAULTS.hosts.slice()
-  return {
-    enabled: src.enabled !== false,
-    base: trimBase(src.base),
-    apiKey: String(src.apiKey == null ? '' : src.apiKey).trim(),
-    forceModel: String(src.forceModel == null ? '' : src.forceModel).trim(),
-    rewriteModel: src.rewriteModel !== false,
-    hosts: hosts
-  }
+  return { enabled: src.enabled === true }
 }
 
 function parseUrl(raw) {
@@ -58,99 +28,52 @@ function parseUrl(raw) {
   }
 }
 
-function basePort(base) {
-  const u = parseUrl(base)
-  if (!u) return '8888'
-  return u.port || (u.protocol === 'https:' ? '443' : '80')
+function isLoopbackHost(hostname) {
+  const h = String(hostname || '').toLowerCase()
+  return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]'
 }
 
-function isLoopback(hostname) {
-  return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '[::1]' || hostname === '::1'
-}
-
-// 'chat' | 'models' | null
-function classify(rawUrl, config) {
-  const cfg = normalizeConfig(config)
+/**
+ * 该截走的地址返回 { port, path }，否则返回 null。
+ *   http://127.0.0.1:8888/v1/chat/completions   ->  { port: 8888, path: '/v1/chat/completions' }
+ *   https://127.0.0.1:8888/v1/models            ->  { port: 8888, path: '/v1/models' }
+ *   http://localhost:11434/v1/chat/completions  ->  { port: 11434, ... }（别的本机服务也认）
+ *   https://api.deepseek.com/...                ->  null（云端照常交给浏览器）
+ *   http://127.0.0.1/api/projects               ->  null（没端口，不是模型服务）
+ */
+function rewriteTarget(rawUrl) {
   const u = parseUrl(rawUrl)
   if (!u) return null
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-
-  const kind = CHAT_RE.test(u.pathname) ? 'chat' : MODELS_RE.test(u.pathname) ? 'models' : null
-  if (!kind) return null
-
-  if (isLoopback(u.hostname)) {
-    // 本机地址必须和配置的端口对上，免得把别的本地服务也拦下来
-    const port = u.port || (u.protocol === 'https:' ? '443' : '80')
-    return port === basePort(cfg.base) ? kind : null
+  if (!isLoopbackHost(u.hostname)) return null
+  // 显式端口是必要条件：不带端口意味着 80/443，本机模型服务不会挂在那儿，
+  // 而且 www 页面里同源的相对地址也长这样，一律放行免得误伤。
+  if (!u.port) return null
+  return {
+    port: Number(u.port),
+    path: (u.pathname || '/') + (u.search || '')
   }
-  const host = u.hostname.toLowerCase()
-  for (const h of cfg.hosts) {
-    if (host === h || host.endsWith('.' + h)) return kind
-  }
-  return null
 }
 
-// 原地址 → 真正要打的本地地址；路径缺 /v1 前缀时补上
-function targetPath(rawUrl) {
-  const u = parseUrl(rawUrl)
-  if (!u) return '/v1/chat/completions'
-  let p = u.pathname
-  if (!/^\/v\d+\//.test(p)) p = '/v1' + (p.startsWith('/') ? p : '/' + p)
-  return p + (u.search || '')
-}
-
-// 请求头：鉴权交给主进程，网页带来的占位 Key 一律丢掉
-const DROP_HEADERS = ['authorization', 'x-api-key', 'api-key', 'host', 'origin', 'referer', 'cookie',
-  'content-length', 'accept-encoding', 'connection']
+// 转发给本机时要去掉的头：host 由主进程重写，其余是浏览器专属、对本机服务没意义。
+// 注意绝不丢 authorization / x-api-key —— 网站自定义模型里填的 Key 得原样送到服务端。
+const DROP_HEADERS = ['host', 'origin', 'referer', 'cookie', 'content-length',
+  'accept-encoding', 'connection']
 
 function cleanHeaders(headers) {
   const out = {}
   const src = headers && typeof headers === 'object' ? headers : {}
-  for (const [k, v] of Object.entries(src)) {
+  for (const k of Object.keys(src)) {
     if (DROP_HEADERS.indexOf(String(k).toLowerCase()) >= 0) continue
-    out[k] = v
+    out[k] = src[k]
   }
   return out
 }
 
-// 只动 model 一个字段，其余（system prompt、翻译方向、stream）原样
-function rewriteModel(bodyText, model) {
-  if (!bodyText || !model) return { text: bodyText, changed: false, from: null }
-  let parsed
-  try {
-    parsed = JSON.parse(bodyText)
-  } catch (e) {
-    return { text: bodyText, changed: false, from: null }
-  }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { text: bodyText, changed: false, from: null }
-  }
-  const from = parsed.model
-  if (from === model) return { text: bodyText, changed: false, from: from }
-  parsed.model = model
-  return { text: JSON.stringify(parsed), changed: true, from: from }
-}
-
-// 从 /v1/models 或 /api/inference/loaded-models 的结果里挑当前可用的那个
-function pickModel(json) {
-  const list = json && Array.isArray(json.data) ? json.data : Array.isArray(json) ? json : []
-  const usable = list.filter((m) => m && typeof m.id === 'string' && m.id)
-  const loaded = usable.find((m) => m.loaded === true || (m.status && m.status.value === 'loaded'))
-  if (loaded) return loaded.id
-  const first = usable.find((m) => m.loaded !== false)
-  return first ? first.id : ''
-}
-
 module.exports = {
-  DEFAULT_BASE,
-  DEFAULT_HOSTS,
   DEFAULTS,
   normalizeConfig,
-  classify,
-  targetPath,
+  rewriteTarget,
   cleanHeaders,
-  rewriteModel,
-  pickModel,
-  isLoopback,
-  basePort
+  isLoopbackHost
 }

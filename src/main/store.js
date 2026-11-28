@@ -15,13 +15,11 @@ const DEFAULT_DOC = {
     revealScope: 'global',
     showPageFab: true,
     autoClearBlockedMail: false,
-    // 本地模型改道：默认关，免得没装 Unsloth 的人被无谓地改道
+    // 本机模型：把 https://127.0.0.1:<port> 的请求改走 http。
+    // 默认关，免得没装本机模型服务的人被无谓地改写。
     unsloth: {
       enabled: false,
-      base: 'http://127.0.0.1:8888',
-      apiKey: '',
-      forceModel: '',
-      rewriteModel: true
+      port: 8888
     }
   }
 }
@@ -31,14 +29,11 @@ const DEFAULT_UNSLOTH = DEFAULT_DOC.settings.unsloth
 // 老版本升级上来的设置里没有 unsloth 这一块，逐字段补默认值
 function normalizeUnsloth(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
-  const out = {
+  const port = Number(src.port)
+  return {
     enabled: src.enabled === true,
-    base: typeof src.base === 'string' ? src.base : DEFAULT_UNSLOTH.base,
-    apiKey: typeof src.apiKey === 'string' ? src.apiKey : DEFAULT_UNSLOTH.apiKey,
-    forceModel: typeof src.forceModel === 'string' ? src.forceModel : DEFAULT_UNSLOTH.forceModel,
-    rewriteModel: src.rewriteModel !== false
+    port: Number.isFinite(port) && port > 0 && port < 65536 ? Math.floor(port) : DEFAULT_UNSLOTH.port
   }
-  return out
 }
 
 // 临时解除只活在内存里：重启后屏蔽自动恢复，不会留下「上次忘记关」的状态

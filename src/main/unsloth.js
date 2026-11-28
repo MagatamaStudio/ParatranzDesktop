@@ -1,27 +1,21 @@
 'use strict'
 
-// 本地模型（Unsloth Studio）改道的主进程侧：持有 API Key、真正发请求、按账号区分。
+// 把页面里发往「本机带端口的地址」的请求转成 http 发出去。
 //
-// 为什么绕这一圈：渲染进程在 https 页面上，直连 http://127.0.0.1 会被 CORS 与
-// 私有网络访问拦掉；而 API Key 只该留在主进程，页面里任何脚本都读不到。
+// 只有这一个职责。模型名、API Key、Base URL 都由网站自己的「自定义模型」设置负责，
+// 这里不碰请求体、不改响应、不动鉴权头。
 //
-// 页面 → postMessage → preload → IPC → 这里 node:http → Unsloth → 原路返回。
+// 页面 → postMessage → preload → IPC → 这里 node:http → 本机模型服务 → 原路返回。
 
 const http = require('node:http')
-const https = require('node:https')
-const { ipcMain, webContents } = require('electron')
+const { ipcMain } = require('electron')
 const shared = require('../shared/unsloth')
 const store = require('./store')
 
 const REQ = 'unsloth:request'
 const RES = 'unsloth:res'
-const CHUNK = 'unsloth:chunk'
-
-// 同一个页面里同时进行的请求；id 由页面生成，这里只按 sender 编号隔离
-let seq = 0
 
 function settings() {
-  // 单测环境里 store 可能还没 load（doc 为 null），退默认值就好，不要连累注入流程
   let raw = null
   try {
     const snap = store.snapshot()
@@ -38,32 +32,18 @@ function reply(sender, channel, payload) {
   } catch (e) {}
 }
 
-// 把一次上游请求发出去，边收边把整段累计文本推回页面
 function forward(sender, msg) {
-  const cfg = settings()
   const id = msg && msg.id
+  const port = Number(msg && msg.port)
   const path = String((msg && msg.path) || '')
-  if (!path) {
-    reply(sender, RES, { id: id, error: '缺少请求路径' })
-    return
+
+  if (!path) return reply(sender, RES, { id: id, error: '缺少请求路径' })
+  if (!Number.isFinite(port) || port <= 0 || port > 65535) {
+    return reply(sender, RES, { id: id, error: '端口不合法：' + msg.port })
   }
 
-  let base
-  try {
-    base = new URL(cfg.base)
-  } catch (e) {
-    reply(sender, RES, { id: id, error: '本地模型地址不是合法 URL：' + cfg.base })
-    return
-  }
-
-  const transport = base.protocol === 'https:' ? https : http
   const headers = Object.assign({}, msg.headers || {})
-  // 鉴权在代理这一侧补齐，页面传来的 Key 已经在页面里被丢掉了
-  if (cfg.apiKey) {
-    headers.authorization = 'Bearer ' + cfg.apiKey
-    delete headers.Authorization
-  }
-  headers.host = base.host
+  headers.host = '127.0.0.1:' + port
   headers['accept-encoding'] = 'identity'
 
   let body = msg.body
@@ -71,7 +51,6 @@ function forward(sender, msg) {
 
   let finished = false
   let acc = ''
-
   const done = (payload) => {
     if (finished) return
     finished = true
@@ -80,127 +59,98 @@ function forward(sender, msg) {
 
   let req
   try {
-    req = transport.request({
-      protocol: base.protocol,
-      hostname: base.hostname,
-      port: base.port || (base.protocol === 'https:' ? 443 : 80),
-      path: base.pathname.replace(/\/+$/, '') + path,
+    req = http.request({
+      hostname: '127.0.0.1',
+      port: port,
+      path: path,
       method: String(msg.method || 'GET').toUpperCase(),
       headers: headers
     }, (res) => {
       res.setEncoding('utf8')
-      const headerText = Object.keys(res.headers)
-        .map((k) => k + ': ' + (Array.isArray(res.headers[k]) ? res.headers[k].join(', ') : res.headers[k]))
-        .join('\r\n')
-
-      res.on('data', (chunk) => {
-        if (finished) return
-        acc += chunk
-        reply(sender, CHUNK, { id: id, text: acc })
-      })
-
+      res.on('data', (chunk) => { if (!finished) acc += chunk })
       res.on('end', () => {
         done({
           status: res.statusCode,
           statusText: res.statusMessage || '',
-          headers: headerText,
+          headers: Object.keys(res.headers)
+            .map((k) => k + ': ' + (Array.isArray(res.headers[k]) ? res.headers[k].join(', ') : res.headers[k]))
+            .join('\r\n'),
           text: acc
         })
       })
-
       res.on('error', (e) => done({ error: '读取响应失败：' + e.message }))
     })
   } catch (e) {
-    reply(sender, RES, { id: id, error: '请求构造失败：' + e.message })
-    return
+    return reply(sender, RES, { id: id, error: '请求构造失败：' + e.message })
   }
 
-  req.on('error', (e) => done({ error: '连接本地模型失败（' + cfg.base + '）：' + (e.code || e.message) }))
+  req.on('error', (e) => done({
+    error: '连接 127.0.0.1:' + port + ' 失败（' + (e.code || e.message) + '）。本机模型服务开着吗？端口填对了吗？'
+  }))
   req.setTimeout(0)
 
   if (body) req.write(body)
   req.end()
 }
 
-// 页面里同一份请求可能来自多个窗口，按 sender.id 记一下，窗口销毁时不再回包
 function registerIpc() {
   ipcMain.on(REQ, (event, msg) => {
     const sender = event.sender
     if (!sender || sender.isDestroyed()) return
-    seq++
     forward(sender, msg)
   })
 }
 
-// 给页面下发当前配置（启用状态、模型名等），页面据此决定要不要接管
-function pushConfig(wc, cfg) {
-  if (!wc || wc.isDestroyed()) return
-  const payload = {
-    enabled: cfg.enabled,
-    base: cfg.base,
-    forceModel: cfg.forceModel,
-    rewriteModel: cfg.rewriteModel,
-    hosts: cfg.hosts
-  }
-  wc.executeJavaScript(
-    'window.__ptUnslothApply && window.__ptUnslothApply(' + JSON.stringify(payload) + ')'
-  ).catch(() => {})
-}
+// 探一次本机服务，给设置页用。port 不传就挨个试常见的几个。
+function probe(portArg) {
+  const ports = Number(portArg) > 0
+    ? [Number(portArg)]
+    : [8888, 11434, 8000, 1234]
 
-function pushConfigAll(cfg) {
-  const config = cfg || settings()
-  for (const wc of webContents.getAllWebContents()) {
-    if (!wc.isDestroyed()) pushConfig(wc, config)
-  }
-}
-
-// 探一次本机服务，给设置页用
-function probe() {
-  const cfg = settings()
-  return new Promise((resolve) => {
-    let base
-    try {
-      base = new URL(cfg.base)
-    } catch (e) {
-      resolve({ ok: false, error: '地址不是合法 URL' })
-      return
-    }
-    const transport = base.protocol === 'https:' ? https : http
-    const headers = { 'accept-encoding': 'identity' }
-    if (cfg.apiKey) headers.authorization = 'Bearer ' + cfg.apiKey
-
-    const req = transport.request({
-      protocol: base.protocol,
-      hostname: base.hostname,
-      port: base.port || (base.protocol === 'https:' ? 443 : 80),
-      path: base.pathname.replace(/\/+$/, '') + '/v1/models',
+  const tryOne = (port) => new Promise((resolve) => {
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port: port,
+      path: '/v1/models',
       method: 'GET',
-      headers: headers
+      headers: { 'accept-encoding': 'identity' }
     }, (res) => {
       res.setEncoding('utf8')
       let text = ''
       res.on('data', (c) => { text += c })
       res.on('end', () => {
         if (res.statusCode === 200) {
-          let model = ''
+          let ids = []
           try {
-            model = shared.pickModel(JSON.parse(text))
+            const j = JSON.parse(text)
+            ids = (j && Array.isArray(j.data) ? j.data : []).filter((m) => m && m.id).map((m) => m.id)
           } catch (e) {}
-          resolve({ ok: true, status: res.statusCode, model: model })
+          resolve({ ok: true, port: port, status: 200, models: ids })
         } else if (res.statusCode === 401 || res.statusCode === 403) {
-          resolve({ ok: false, status: res.statusCode, error: 'API Key 无效或权限不足' })
+          // 连上了但要鉴权：服务是活的，Key 由网站自定义模型那栏负责
+          resolve({ ok: true, port: port, status: res.statusCode, models: [], note: '要求 API Key（在网站的自定义模型里填）' })
         } else {
-          resolve({ ok: false, status: res.statusCode, error: '服务返回 ' + res.statusCode })
+          resolve({ ok: false, port: port, status: res.statusCode, error: '返回 ' + res.statusCode })
         }
       })
     })
-    req.on('error', (e) => resolve({ ok: false, error: '连不上（' + (e.code || e.message) + '）' }))
-    req.setTimeout(4000, () => {
+    req.on('error', (e) => resolve({ ok: false, port: port, error: '连不上（' + (e.code || e.message) + '）' }))
+    req.setTimeout(2500, () => {
       try { req.destroy() } catch (e) {}
-      resolve({ ok: false, error: '连接超时' })
+      resolve({ ok: false, port: port, error: '连接超时' })
     })
     req.end()
   })
+
+  return (async () => {
+    const results = []
+    for (const p of ports) {
+      const r = await tryOne(p)
+      if (r.ok) return Object.assign(r, { tried: results })
+      results.push({ port: p, error: r.error })
+    }
+    return { ok: false, error: '试过 ' + ports.join(' / ') + ' 都没连上', tried: results }
+  })()
 }
 
-module.exports = { registerIpc, settings, probe, pushConfig, pushConfigAll, REQ, RES, CHUNK }
+module.exports = { registerIpc, settings, probe, REQ, RES }

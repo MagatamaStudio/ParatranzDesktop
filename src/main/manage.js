@@ -95,13 +95,13 @@ function registerManageIpc() {
   })
   ipcMain.handle('plugins:open-folder', () => require('./plugins').openFolder())
 
-  // ---------- 本地模型（Unsloth）----------
-  ipcMain.handle('unsloth:probe', () => require('./unsloth').probe())
+  // ---------- 本机模型（https → http 改写）----------
+  ipcMain.handle('unsloth:probe', (e, port) => require('./unsloth').probe(port))
   ipcMain.handle('unsloth:save', (e, patch) => {
     store.updateSettings({ unsloth: patch || {} })
     // 开关变了要重登记 document-start 脚本，否则之后新开/重载的页面拿到的还是旧快照；
-    // 已经打开的页面靠 pushUnslothConfig 当场生效
-    require('./injector').refreshUnslothAll().catch(() => {})
+    // 已经打开的页面靠 pushLocalModelConfig 当场生效
+    require('./injector').refreshLocalModelAll().catch(() => {})
     return store.snapshot()
   })
 
