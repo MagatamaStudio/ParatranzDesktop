@@ -118,6 +118,21 @@
       </div>
       <label><input type="checkbox" id="unslothCompat"> 复读修正</label>
       <p class="hint">模型名、Key、Base URL 在网站的「自定义模型」里填，这里只负责把请求送出去。复读修正会压短提示词并抬高 repetition_penalty，其余不动。</p>
+
+      <label><input type="checkbox" id="unslothResolveNames"> 用项目术语表解析【人名】</label>
+      <p class="hint">命中术语表就直接用表里的译名（不调模型）；没登记的汉字名原样保留并标出来；假名和泛称才送翻。</p>
+
+      <h3>翻译范围规则</h3>
+      <p class="hint">用正则圈出只该翻译的部分：<b>第 1 个捕获组送翻，其余原样保留</b>。多条按顺序试，第一条命中的生效。都命中不了就整句翻。</p>
+      <div id="ruleList"></div>
+      <div class="add-row">
+        <button id="ruleAdd" class="ghost">新增规则</button>
+      </div>
+      <div class="add-row">
+        <input type="text" id="ruleSample" placeholder="粘贴一条真实词条来预览" size="60">
+        <button id="rulePreview" class="ghost">预览</button>
+      </div>
+      <div id="rulePreviewOut"></div>
     </section>
 
     <section id="secBehavior">

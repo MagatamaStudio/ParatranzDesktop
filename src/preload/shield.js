@@ -24,6 +24,12 @@ window.addEventListener('message', (e) => {
     return
   }
 
+  // 页面把当前项目的术语表推上来（页面有 cookie，主进程拿不到）
+  if (e.data.channel === 'pt-localmodel-terms') {
+    ipcRenderer.send('unsloth:terms', { projectId: e.data.projectId, terms: e.data.terms })
+    return
+  }
+
   if (e.data.channel !== 'pt-shield-intent') return
   ipcRenderer.send('shield:intent', {
     type: e.data.type,

@@ -113,7 +113,162 @@ function renderUnsloth() {
   const u = (snap && snap.settings && snap.settings.unsloth) || {}
   $('unslothOn').checked = u.enabled === true
   if ($('unslothCompat')) $('unslothCompat').checked = u.compat === true
+  if ($('unslothResolveNames')) $('unslothResolveNames').checked = u.resolveNames === true
   if ($('unslothPort')) $('unslothPort').value = u.port ? String(u.port) : ''
+  renderRules()
+}
+
+// ---------------- 翻译范围规则 ----------------
+// 每条规则一行：启用开关 + 正则输入框 + 预览 + 删除。
+// 换算和切分都在主进程（shared/rules.js），页面只负责显示，免得两份逻辑跑偏。
+function currentRules() {
+  const u = (snap && snap.settings && snap.settings.unsloth) || {}
+  return (Array.isArray(u.rules) ? u.rules : []).map((r) => ({
+    id: r.id, pattern: r.pattern || '', enabled: r.enabled !== false
+  }))
+}
+
+function saveRules(list) {
+  return saveUnsloth({ rules: list })
+}
+
+function renderRules() {
+  const box = $('ruleList')
+  if (!box) return
+  const rules = currentRules()
+  box.textContent = ''
+  if (!rules.length) {
+    const p = document.createElement('p')
+    p.className = 'empty'
+    p.textContent = '还没有规则。不加规则就是整句翻译。'
+    box.appendChild(p)
+    return
+  }
+  rules.forEach((rule, idx) => {
+    const row = document.createElement('div')
+    row.className = 'rule-row'
+
+    const cb = document.createElement('input')
+    cb.type = 'checkbox'
+    cb.checked = rule.enabled
+    cb.title = '启用这条规则'
+    cb.addEventListener('change', () => {
+      const list = currentRules()
+      if (!list[idx]) return
+      list[idx].enabled = cb.checked
+      saveRules(list)
+    })
+    row.appendChild(cb)
+
+    const inp = document.createElement('input')
+    inp.type = 'text'
+    inp.className = 'rule-pattern'
+    inp.value = rule.pattern
+    inp.placeholder = '第 1 个捕获组送翻，例如 「([^」]*)」'
+    inp.addEventListener('change', () => {
+      const list = currentRules()
+      if (!list[idx]) return
+      list[idx].pattern = inp.value.trim()
+      saveRules(list)
+    })
+    row.appendChild(inp)
+
+    const pv = document.createElement('button')
+    pv.className = 'ghost'
+    pv.textContent = '预览'
+    pv.addEventListener('click', () => previewOne(inp.value.trim()))
+    row.appendChild(pv)
+
+    const del = document.createElement('button')
+    del.className = 'ghost'
+    del.textContent = '删除'
+    del.addEventListener('click', () => {
+      const list = currentRules()
+      list.splice(idx, 1)
+      saveRules(list)
+    })
+    row.appendChild(del)
+
+    box.appendChild(row)
+  })
+}
+
+function renderPreview(res, sample) {
+  const out = $('rulePreviewOut')
+  if (!out) return
+  out.textContent = ''
+  if (!res) return
+
+  if (res.error) {
+    const p = document.createElement('p')
+    p.className = 'hint err'
+    p.textContent = res.error
+    out.appendChild(p)
+    return
+  }
+
+  const head = document.createElement('p')
+  head.className = 'hint'
+  head.textContent = res.matched
+    ? '命中规则，拆成 ' + res.rows.length + ' 段'
+    : '没有规则命中，会整句送翻'
+  out.appendChild(head)
+
+  for (const row of res.rows) {
+    const line = document.createElement('div')
+    line.className = 'rule-seg ' + (row.translate ? 'seg-t' : 'seg-k')
+    const tag = document.createElement('span')
+    tag.className = 'seg-tag'
+    tag.textContent = row.translate ? '送翻' : '保留'
+    line.appendChild(tag)
+    const code = document.createElement('code')
+    code.textContent = row.text
+    line.appendChild(code)
+    if (row.term) {
+      const t = document.createElement('span')
+      t.className = 'seg-term'
+      t.textContent = '术语 ' + row.term + ' → ' + row.termTranslation
+      line.appendChild(t)
+    }
+    out.appendChild(line)
+  }
+}
+
+function previewOne(pattern) {
+  const sample = ($('ruleSample') && $('ruleSample').value) || ''
+  if (!sample) {
+    renderPreview({ error: '先在下面那个框里粘一条真实词条' })
+    return
+  }
+  api.unslothPreview({ text: sample, rules: pattern ? [{ id: 'tmp', pattern: pattern, enabled: true }] : [] })
+    .then((res) => renderPreview(res, sample))
+    .catch((e) => renderPreview({ error: String(e && e.message ? e.message : e) }))
+}
+
+function wireRules() {
+  if ($('ruleAdd')) {
+    $('ruleAdd').addEventListener('click', () => {
+      const list = currentRules()
+      list.push({ id: 'r' + Date.now().toString(36), pattern: '', enabled: true })
+      saveRules(list).then(() => {
+        const inputs = document.querySelectorAll('#ruleList .rule-pattern')
+        const last = inputs[inputs.length - 1]
+        if (last) last.focus()
+      })
+    })
+  }
+  if ($('rulePreview')) {
+    $('rulePreview').addEventListener('click', () => {
+      const sample = ($('ruleSample') && $('ruleSample').value) || ''
+      if (!sample) {
+        renderPreview({ error: '先在框里粘一条真实词条' })
+        return
+      }
+      api.unslothPreview({ text: sample, rules: currentRules() })
+        .then((res) => renderPreview(res, sample))
+        .catch((e) => renderPreview({ error: String(e && e.message ? e.message : e) }))
+    })
+  }
 }
 
 function renderSettings() {
@@ -339,6 +494,7 @@ function wire() {
     return api.unslothSave({
       enabled: $('unslothOn').checked,
       compat: $('unslothCompat') ? $('unslothCompat').checked : false,
+      resolveNames: $('unslothResolveNames') ? $('unslothResolveNames').checked : false,
       port: portText
     }, patch || {}).then((next) => {
       if (next) { snap = next; apply() }
@@ -349,7 +505,9 @@ function wire() {
   if (hasLocalModel) {
     $('unslothOn').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothResolveNames')) $('unslothResolveNames').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
+    wireRules()
   }
   if (hasLocalModel) $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')

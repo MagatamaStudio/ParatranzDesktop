@@ -124,11 +124,51 @@ module.exports = function localModelClient(config) {
     })
   })
 
+  // ---------------- 项目与术语表 ----------------
+  // 术语表要靠页面自己的登录态去拿（cookie 在主进程里不好拿），拿到了推给主进程。
+  // 同一个项目只拉一次，切项目才重拉。
+  let termsProject = 0
+  let termsRequested = false
+
+  function projectId() {
+    try {
+      const m = String(w.location && w.location.pathname || '').match(/\/projects\/(\d+)/)
+      return m ? Number(m[1]) : 0
+    } catch (e) {
+      return 0
+    }
+  }
+
+  function ensureTerms() {
+    if (!enabled || !cfg.resolveNames) return
+    const pid = projectId()
+    if (!pid) return
+    if (pid === termsProject && termsRequested) return
+    termsProject = pid
+    termsRequested = true
+    try {
+      // 走原始 fetch：这个地址不是 loopback，不会被上面的拦截命中，
+      // 但显式用 inner 更保险，免得哪天规则改宽了把自己绕进去。
+      const f = (typeof w.fetch === 'function' ? w.fetch : null)
+      if (!f) return
+      f.call(w, '/api/projects/' + pid + '/terms?pageSize=200', { credentials: 'include' })
+        .then(function (r) { return r.ok ? r.json() : null })
+        .then(function (j) {
+          const list = Array.isArray(j) ? j : (j && j.results) || []
+          const slim = list
+            .filter(function (t) { return t && t.term; })
+            .map(function (t) { return { term: String(t.term), translation: String(t.translation == null ? '' : t.translation) } })
+          w.postMessage({ channel: 'pt-localmodel-terms', projectId: pid, terms: slim }, '*')
+        })
+        .catch(function () {})
+    } catch (e) {}
+  }
   function call(payload) {
     return new w.Promise(function (resolve, reject) {
       const id = nextId()
       pending[id] = { resolve: resolve, reject: reject }
       try {
+        ensureTerms()
         w.postMessage({
           channel: 'pt-localmodel-request',
           id: id,
@@ -136,7 +176,8 @@ module.exports = function localModelClient(config) {
           port: payload.port,
           path: payload.path,
           headers: payload.headers || {},
-          body: payload.body == null ? null : payload.body
+          body: payload.body == null ? null : payload.body,
+          projectId: projectId()
         }, '*')
       } catch (e) {
         delete pending[id]
@@ -308,8 +349,14 @@ module.exports = function localModelClient(config) {
 
   // ---------------- 规则下发 ----------------
   function apply(next) {
-    if (next && typeof next === 'object' && next.enabled !== undefined) {
-      enabled = next.enabled !== false
+    if (next && typeof next === 'object') {
+      if (next.enabled !== undefined) enabled = next.enabled !== false
+      if (next.resolveNames !== undefined) {
+        const was = cfg.resolveNames === true
+        cfg.resolveNames = next.resolveNames === true
+        // 开关一变就得重拉一次术语表
+        if (was !== cfg.resolveNames) { termsRequested = false; termsProject = 0 }
+      }
     }
     return true
   }

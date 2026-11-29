@@ -9,6 +9,8 @@
 //
 // 「复读修正」见文件下半部分：默认关，开了才动请求体。
 
+const rulesMod = require('./rules')
+
 const DEFAULTS = {
   enabled: false,
   compat: false
@@ -18,7 +20,10 @@ function normalizeConfig(patch) {
   const src = patch && typeof patch === 'object' ? patch : {}
   return {
     enabled: src.enabled === true,
-    compat: src.compat === true
+    compat: src.compat === true,
+    resolveNames: src.resolveNames === true,
+    // 规则要跟着带过来：主进程判定分段翻译时全靠它
+    rules: rulesMod.normalizeRules(src.rules)
   }
 }
 
@@ -34,7 +39,8 @@ function buildSavePatch(form, extra) {
   const f = form && typeof form === 'object' ? form : {}
   const out = {
     enabled: f.enabled === true,
-    compat: f.compat === true
+    compat: f.compat === true,
+    resolveNames: f.resolveNames === true
   }
   const port = Number(f.port)
   if (Number.isFinite(port) && port > 0 && port < 65536) out.port = Math.floor(port)

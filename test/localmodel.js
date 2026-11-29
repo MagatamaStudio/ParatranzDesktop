@@ -162,7 +162,7 @@ check('关闭后 info 报告状态', page.w.__ptLocalModelInfo().enabled, false)
 
 // ---------------- 主进程配置 ----------------
 check('配置：默认关闭', shared.normalizeConfig({}).enabled, false)
-check('配置：只有 enabled 和 compat 两项', Object.keys(shared.normalizeConfig({ enabled: true })), ['enabled', 'compat'])
+check('配置：字段齐全', Object.keys(shared.normalizeConfig({ enabled: true })), ['enabled', 'compat', 'resolveNames', 'rules'])
 check('配置：compat 默认关', shared.normalizeConfig({ enabled: true }).compat, false)
 
 console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed')

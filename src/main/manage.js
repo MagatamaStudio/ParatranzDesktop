@@ -105,6 +105,12 @@ function registerManageIpc() {
 
   // ---------- 本机模型（https → http 改写）----------
   ipcMain.handle('unsloth:probe', (e, port) => require('./unsloth').probe(port))
+  // 翻译范围规则预览：纯计算，不调模型、不发网络请求
+  ipcMain.handle('unsloth:preview', (e, payload) => {
+    const rules = require('../shared/rules')
+    const p = payload || {}
+    return rules.preview(p.text, p.rules, Array.isArray(p.terms) ? p.terms : [])
+  })
   ipcMain.handle('unsloth:save', (e, patch) => {
     store.updateSettings({ unsloth: patch || {} })
     // 开关变了要重登记 document-start 脚本，否则之后新开/重载的页面拿到的还是旧快照；

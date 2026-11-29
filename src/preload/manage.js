@@ -30,6 +30,8 @@ contextBridge.exposeInMainWorld('ptManage', {
   togglePlugin: (msg) => call('plugins:toggle', msg),
   openPluginFolder: () => call('plugins:open-folder'),
   unslothProbe: (port) => call('unsloth:probe', port),
+  // 预览翻译范围规则：切分逻辑只在 shared/rules.js 里有一份，页面不重复实现
+  unslothPreview: (payload) => call('unsloth:preview', payload),
   // 表单 → 补丁的换算放在这儿：渲染进程 require 不到 shared，而这段逻辑
   // 一旦在页面里手写就容易被「铺一层旧快照」带偏（0.2.4 的勾选框弹回去就是这么来的）。
   unslothSave: (form, extra) => call('unsloth:save', shared.buildSavePatch(form, extra)),

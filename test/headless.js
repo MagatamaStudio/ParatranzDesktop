@@ -130,7 +130,9 @@ if (store) {
     check('store: 有 unsloth 设置块', Boolean(snap.settings.unsloth), snap.settings && Object.keys(snap.settings))
     check('store: 默认关闭', snap.settings.unsloth.enabled === false)
     check('store: 复读修正默认关', snap.settings.unsloth.compat === false)
-    check('store: 字段就这三个', JSON.stringify(Object.keys(snap.settings.unsloth)), '["enabled","compat","port"]')
+    check('store: 字段就这五个', JSON.stringify(Object.keys(snap.settings.unsloth)), '["enabled","compat","port","resolveNames","rules"]')
+    check('store: 人名解析默认关', snap.settings.unsloth.resolveNames === false)
+    check('store: 规则默认空', Array.isArray(snap.settings.unsloth.rules) && snap.settings.unsloth.rules.length === 0)
 
     store.updateSettings({ unsloth: { enabled: true } })
     const snap2 = store.snapshot()
@@ -149,7 +151,7 @@ if (store) {
     // 老版本设置里带了 base / apiKey / forceModel，升级上来应当被丢掉
     store.updateSettings({ unsloth: { enabled: true, base: 'http://x', apiKey: 'k', forceModel: 'm' } })
     const snap4 = store.snapshot()
-    check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled","compat","port"]')
+    check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled","compat","port","resolveNames","rules"]')
 
     // 回归：勾上「复读修正」→ 保存 → 勾选框得留住。
     // 这条链路是 表单 → buildSavePatch → store.updateSettings，跟界面上点一下等价。

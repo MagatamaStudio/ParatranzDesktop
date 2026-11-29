@@ -14,6 +14,7 @@
 const http = require('node:http')
 const { ipcMain } = require('electron')
 const shared = require('../shared/unsloth')
+const rules = require('../shared/rules')
 const store = require('./store')
 
 const REQ = 'unsloth:request'
@@ -41,6 +42,230 @@ function reply(sender, channel, payload) {
   } catch (e) {}
 }
 
+// ---------------- 术语表缓存 ----------------
+// 页面用同源 fetch 把术语表推上来（它有 cookie，主进程不用去猜 partition）。
+// 按项目 ID 分开存，切项目不会串。
+let termCache = { projectId: 0, map: new Map() }
+
+function setTerms(payload) {
+  const pid = Number(payload && payload.projectId) || 0
+  const list = Array.isArray(payload && payload.terms) ? payload.terms : []
+  const map = new Map()
+  for (const t of list) {
+    if (!t || !t.term) continue
+    map.set(String(t.term).trim(), String(t.translation == null ? '' : t.translation))
+  }
+  termCache = { projectId: pid, map: map }
+  return { projectId: pid, count: map.size }
+}
+
+function termsFor(projectId) {
+  const pid = Number(projectId) || 0
+  if (!termCache.map.size) return new Map()
+  if (pid && termCache.projectId && pid !== termCache.projectId) return new Map()
+  return termCache.map
+}
+
+// ---------------- 请求体小工具 ----------------
+
+function parseBody(body) {
+  if (typeof body !== 'string' || !body) return null
+  try {
+    const j = JSON.parse(body)
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : null
+  } catch (e) {
+    return null
+  }
+}
+
+function lastUserIndex(json) {
+  const msgs = json && Array.isArray(json.messages) ? json.messages : null
+  if (!msgs) return -1
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i] && msgs[i].role === 'user' && typeof msgs[i].content === 'string') return i
+  }
+  return -1
+}
+
+// 上游可能在 JSON 里回，也可能在 SSE 里回。两种都抠出正文。
+function extractContent(text) {
+  const raw = String(text || '')
+  const trimmed = raw.trim()
+  if (!trimmed) return ''
+  if (trimmed[0] === '{') {
+    try {
+      const j = JSON.parse(trimmed)
+      const c = j.choices && j.choices[0]
+      return (c && c.message && c.message.content) || ''
+    } catch (e) {
+      return ''
+    }
+  }
+  let acc = ''
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.indexOf('data:') !== 0) continue
+    const payload = line.slice(5).trim()
+    if (!payload || payload === '[DONE]') continue
+    try {
+      const j = JSON.parse(payload)
+      const c = j.choices && j.choices[0]
+      const d = c && (c.delta || c.message)
+      if (d && typeof d.content === 'string') acc += d.content
+    } catch (e) {}
+  }
+  return acc
+}
+
+function buildJsonReply(content, model) {
+  return JSON.stringify({
+    id: 'chatcmpl-ptlocal',
+    object: 'chat.completion',
+    created: Math.floor(Date.now() / 1000),
+    model: model || 'local',
+    choices: [{ index: 0, message: { role: 'assistant', content: content }, finish_reason: 'stop' }],
+    usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
+  })
+}
+
+function buildSseReply(content, model) {
+  const base = {
+    id: 'chatcmpl-ptlocal',
+    object: 'chat.completion.chunk',
+    created: Math.floor(Date.now() / 1000),
+    model: model || 'local'
+  }
+  const head = Object.assign({}, base, { choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] })
+  // 整段一次吐完：分段翻译本来就得等全部回来才能拼，硬拆成逐字反而没意义
+  const bodyChunk = Object.assign({}, base, { choices: [{ index: 0, delta: { content: content }, finish_reason: null }] })
+  const tail = Object.assign({}, base, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })
+  return 'data: ' + JSON.stringify(head) + '\n\n' +
+    'data: ' + JSON.stringify(bodyChunk) + '\n\n' +
+    'data: ' + JSON.stringify(tail) + '\n\n' +
+    'data: [DONE]\n\n'
+}
+
+function postUpstream(port, path, headers, bodyText) {
+  return new Promise((resolve, reject) => {
+    const h = Object.assign({}, headers)
+    delete h['content-length']
+    h['content-length'] = Buffer.byteLength(bodyText)
+    let req
+    try {
+      req = http.request({
+        hostname: '127.0.0.1', port: port, path: path, method: 'POST', headers: h
+      }, (res) => {
+        res.setEncoding('utf8')
+        let t = ''
+        res.on('data', (c) => { t += c })
+        res.on('end', () => resolve({ status: res.statusCode, statusText: res.statusMessage || '', text: t }))
+        res.on('error', reject)
+      })
+    } catch (e) {
+      return reject(e)
+    }
+    req.on('error', reject)
+    req.setTimeout(180000, () => { try { req.destroy() } catch (e) {} reject(new Error('翻译超时')) })
+    req.write(bodyText)
+    req.end()
+  })
+}
+
+// ---------------- 按规则切开、只送捕获组、再拼回去 ----------------
+
+/**
+ * 规划一次分段翻译。返回 null 表示「不适用」，走原来的整句转发。
+ * 适用条件：有启用且非空的规则、请求体是 JSON、找得到 user 消息、规则命中。
+ */
+function planSplit(body, cfg, projectId) {
+  const rulesList = (cfg.rules || []).filter((r) => r.enabled && r.pattern)
+  if (!rulesList.length) return null
+
+  const json = parseBody(body)
+  if (!json) return null
+  const ui = lastUserIndex(json)
+  if (ui < 0) return null
+
+  const original = json.messages[ui].content
+  // 术语表先替换到位：命中的人名直接换成译名，模型连看都看不到
+  const terms = cfg.resolveNames ? termsFor(projectId) : new Map()
+  const replaced = cfg.resolveNames ? rules.substituteNames(original, terms) : original
+
+  const res = rules.splitByRules(replaced, rulesList)
+  if (!res.matched) return null
+
+  const texts = res.segments.filter((s) => s.translate).map((s) => s.text)
+  if (!texts.length) return null
+
+  return {
+    json: json,
+    userIndex: ui,
+    segments: res.segments,
+    texts: texts,
+    ruleId: res.ruleId,
+    substituted: replaced !== original,
+    stream: json.stream === true,
+    model: json.model
+  }
+}
+
+function withUserContent(json, ui, text, forceNoStream) {
+  const copy = JSON.parse(JSON.stringify(json))
+  copy.messages[ui] = Object.assign({}, copy.messages[ui], { content: text })
+  if (forceNoStream) copy.stream = false
+  return JSON.stringify(copy)
+}
+
+function stitch(segments, translations) {
+  let i = 0
+  return segments.map((s) => {
+    if (!s.translate) return s.text
+    const t = translations[i]
+    i += 1
+    return t == null ? '' : t
+  }).join('')
+}
+
+async function forwardSplit(sender, id, msg, path, port, headers, body, cfg, plan) {
+  const done = (payload) => reply(sender, RES, Object.assign({ id: id }, payload))
+
+  try {
+    let translations = null
+
+    if (plan.texts.length === 1) {
+      const r = await postUpstream(port, path, headers, withUserContent(plan.json, plan.userIndex, plan.texts[0], true))
+      if (r.status >= 400) throw new Error('上游返回 ' + r.status)
+      const content = extractContent(r.text)
+      if (!content) throw new Error('上游没有给出译文')
+      translations = [content]
+    } else {
+      // 多段：用换行隔开一次送过去，回来必须还是那么多行，否则宁可整句重来
+      const joined = plan.texts.join('\n')
+      const r = await postUpstream(port, path, headers, withUserContent(plan.json, plan.userIndex, joined, true))
+      if (r.status >= 400) throw new Error('上游返回 ' + r.status)
+      const content = extractContent(r.text).replace(/\r\n/g, '\n')
+      const parts = content.split('\n').map((s) => s.trim()).filter((s) => s !== '')
+      if (parts.length !== plan.texts.length) {
+        throw new Error('段落数对不上：要 ' + plan.texts.length + ' 段，回来 ' + parts.length + ' 段')
+      }
+      translations = parts
+    }
+
+    const text = stitch(plan.segments, translations)
+    console.log('[本机模型] 分段翻译：规则 ' + plan.ruleId + '，送翻 ' + plan.texts.length + ' 段' +
+      (plan.substituted ? '，术语表替换了人名' : ''))
+    done({
+      status: 200,
+      statusText: 'OK',
+      headers: 'content-type: ' + (plan.stream ? 'text/event-stream; charset=utf-8' : 'application/json; charset=utf-8'),
+      text: plan.stream ? buildSseReply(text, plan.model) : buildJsonReply(text, plan.model)
+    })
+  } catch (e) {
+    // 分段失败就把整句原样再发一次 —— 宁可退化成整句翻译，也不能让用户拿不到结果
+    console.log('[本机模型] 分段翻译失败，退回整句：' + (e && e.message ? e.message : e))
+    forwardPlain(sender, id, msg, path, port, headers, body)
+  }
+}
+
 function forward(sender, msg) {
   const id = msg && msg.id
   const port = Number(msg && msg.port)
@@ -54,21 +279,33 @@ function forward(sender, msg) {
   const headers = Object.assign({}, msg.headers || {})
   headers.host = '127.0.0.1:' + port
   headers['accept-encoding'] = 'identity'
+  delete headers['content-length']
 
   let body = msg.body
   if (body != null && typeof body !== 'string') body = String(body)
 
-  // 复读修正：只改 system 和 repetition_penalty，改完要重算 content-length
-  if (body && isChatPath(path)) {
-    const fixed = shared.applyCompat(body, settings())
+  const cfg = settings()
+  const isChat = isChatPath(path)
+
+  // 复读修正：只改 system 和 repetition_penalty
+  if (body && isChat) {
+    const fixed = shared.applyCompat(body, cfg)
     if (fixed && fixed.body && fixed.body !== body) {
       body = fixed.body
       if (fixed.note) console.log('[本机模型] 复读修正：' + fixed.note)
-      delete headers['content-length']
-      headers['content-length'] = Buffer.byteLength(body)
     }
   }
 
+  // 翻译范围规则：命中就只把捕获组送上去，回来再拼
+  if (body && isChat) {
+    const plan = planSplit(body, cfg, msg && msg.projectId)
+    if (plan) return forwardSplit(sender, id, msg, path, port, headers, body, cfg, plan)
+  }
+
+  forwardPlain(sender, id, msg, path, port, headers, body)
+}
+
+function forwardPlain(sender, id, msg, path, port, headers, body) {
   let finished = false
   let acc = ''
   const done = (payload) => {
@@ -76,6 +313,8 @@ function forward(sender, msg) {
     finished = true
     reply(sender, RES, Object.assign({ id: id }, payload))
   }
+
+  if (body) headers['content-length'] = Buffer.byteLength(body)
 
   let req
   try {
@@ -118,6 +357,11 @@ function registerIpc() {
     const sender = event.sender
     if (!sender || sender.isDestroyed()) return
     forward(sender, msg)
+  })
+  // 页面把当前项目的术语表推上来（它有 cookie，主进程不用猜 partition）
+  ipcMain.on('unsloth:terms', (event, payload) => {
+    const got = setTerms(payload)
+    if (got.count) console.log('[本机模型] 收到术语表：项目 ' + got.projectId + '，' + got.count + ' 条')
   })
 }
 
@@ -173,4 +417,18 @@ function probe(portArg) {
   })()
 }
 
-module.exports = { registerIpc, settings, probe, REQ, RES }
+module.exports = {
+  registerIpc,
+  settings,
+  probe,
+  REQ,
+  RES,
+  // 下面这些是给测试用的：把纯逻辑暴露出来，免得只能靠真网络验证
+  setTerms,
+  termsFor,
+  planSplit,
+  stitch,
+  extractContent,
+  buildJsonReply,
+  buildSseReply
+}
