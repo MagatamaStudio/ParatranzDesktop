@@ -110,6 +110,7 @@ function renderAccounts() {
 function renderUnsloth() {
   const u = (snap && snap.settings && snap.settings.unsloth) || {}
   $('unslothOn').checked = u.enabled === true
+  if ($('unslothCompat')) $('unslothCompat').checked = u.compat === true
   if ($('unslothPort')) $('unslothPort').value = u.port ? String(u.port) : ''
 }
 
@@ -273,13 +274,14 @@ function wire() {
   })
   $('dumpShapes').addEventListener('change', (e) => api.setSettings({ dumpShapes: e.target.checked }))
 
-  // ---------- 本机模型（https → http 转发）----------
+  // ---------- 本机模型（https → http 转发 + 复读修正）----------
   const saveUnsloth = (patch) => {
     const u = (snap && snap.settings && snap.settings.unsloth) || {}
     const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
     const port = Number(portText)
     return api.unslothSave(Object.assign({
-      enabled: $('unslothOn').checked
+      enabled: $('unslothOn').checked,
+      compat: $('unslothCompat') ? $('unslothCompat').checked : false
     }, u, port > 0 ? { port: Math.floor(port) } : {}, patch || {})).then((next) => {
       if (next) { snap = next; apply() }
       status('本机模型设置已保存')
@@ -287,6 +289,7 @@ function wire() {
     })
   }
   $('unslothOn').addEventListener('change', () => saveUnsloth({}))
+  if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))
   if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
   $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')

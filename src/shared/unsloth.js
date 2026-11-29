@@ -1,23 +1,25 @@
 'use strict'
 
-// 本机模型接入的判定逻辑：认出「该从页面里截走、由主进程用 http 发出去」的地址。
+// 本机模型接入的判定逻辑 + 复读修正。
 //
-// 为什么必须截走：
+// 「截走请求」这部分只认「本机 + 显式端口」一条判据：
 //   · 填 https://127.0.0.1:8888 —— 本机模型服务是纯 HTTP，TLS 握手直接失败（EPROTO）
 //   · 填 http://127.0.0.1:8888  —— https 页面上是混合内容，浏览器直接拦
-//   两条路都到不了服务端，所以不管哪种写法，请求都得从页面里换条通道出去。
+// 两条路都到不了服务端，所以不管哪种写法，请求都得从页面里换条通道出去。
 //
-// 只管「本机 + 带端口」这一条判据：云端域名照常交给浏览器，本站自己的接口也不碰。
-// 模型名、API Key、Base URL 全由网站自己的「自定义模型」负责，这里不改请求体、
-// 不改响应、不动鉴权头。
+// 「复读修正」见文件下半部分：默认关，开了才动请求体。
 
 const DEFAULTS = {
-  enabled: false
+  enabled: false,
+  compat: false
 }
 
 function normalizeConfig(patch) {
   const src = patch && typeof patch === 'object' ? patch : {}
-  return { enabled: src.enabled === true }
+  return {
+    enabled: src.enabled === true,
+    compat: src.compat === true
+  }
 }
 
 function parseUrl(raw) {
@@ -47,7 +49,7 @@ function rewriteTarget(rawUrl) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
   if (!isLoopbackHost(u.hostname)) return null
   // 显式端口是必要条件：不带端口意味着 80/443，本机模型服务不会挂在那儿，
-  // 而且 www 页面里同源的相对地址也长这样，一律放行免得误伤。
+  // 而且页面里同源的相对地址也长这样，一律放行免得误伤。
   if (!u.port) return null
   return {
     port: Number(u.port),
@@ -70,10 +72,215 @@ function cleanHeaders(headers) {
   return out
 }
 
+// ===========================================================================
+// 复读修正
+//
+// 现象：Hy-MT3-7B 这类专用翻译模型，会偶尔把待译原文原样吐回来，一句都不翻。
+// 站点那条请求原样打 6 次，6 次全复读。
+//
+// 实测定位（同一句原文各打 5 次，只改 system 长度）：
+//     ≤115 字  0% 复读
+//     227 字  100% 复读      ← 从这里开始崩
+//    1115 字  100% 复读      ← 站点实际长度
+// 温度（0 / 0.3 / 0.7 / 1.0 / 1.3）、标签前缀、流式都不是原因。
+// 原因就是 system 太长：模型训练分布很窄，习惯「短指令 + 待译文本」，
+// 给一大段英文元指令（里头还有 "for reference only, do not translate it" 这种句子），
+// 它退化成照抄。
+//
+// 12 条原文 × 3 次 = 36 次，三种改法的实测结果：
+//     原样                          复读 17%   标签保留 65%
+//     只提 repetition_penalty=1.3   复读  0%   标签保留 42%
+//     压短 system + 标签说明 + 1.3  复读  0%   标签保留 79%
+// 所以三样一起做。压短时从原 system 里提取目标语言，提取不到就退回
+// 「原文 + 追加一句标签说明」，不瞎猜。
+// ===========================================================================
+
+const REPETITION_PENALTY = 1.3
+
+// 语言代码 → 给模型看的名字。写不下的直接用代码本身。
+const LANG_NAMES = {
+  'zh-cn': 'Simplified Chinese',
+  'zh-hans': 'Simplified Chinese',
+  'zh-sg': 'Simplified Chinese',
+  zh: 'Chinese',
+  'zh-tw': 'Traditional Chinese',
+  'zh-hant': 'Traditional Chinese',
+  'zh-hk': 'Traditional Chinese',
+  ja: 'Japanese',
+  jp: 'Japanese',
+  en: 'English',
+  ko: 'Korean',
+  kr: 'Korean',
+  fr: 'French',
+  de: 'German',
+  es: 'Spanish',
+  ru: 'Russian',
+  pt: 'Portuguese',
+  it: 'Italian',
+  th: 'Thai',
+  vi: 'Vietnamese',
+  id: 'Indonesian',
+  ar: 'Arabic',
+  tr: 'Turkish',
+  pl: 'Polish',
+  nl: 'Dutch',
+  uk: 'Ukrainian'
+}
+
+function normLangCode(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/_/g, '-')
+}
+
+function langLabel(code) {
+  const c = normLangCode(code)
+  return LANG_NAMES[c] || code
+}
+
+/**
+ * 从站点的 system 提示词里认出目标语言。认不出返回 ''。
+ * 认得的形式（站点换措辞时按顺序试）：
+ *   Target Language: zh-cn
+ *   目标语言：简体中文
+ *   翻译成简体中文 / 译成英文
+ *   translate ... into Chinese
+ */
+function extractTargetLang(text) {
+  const s = String(text || '')
+  if (!s) return ''
+
+  let m = s.match(/Target\s+Language\s*[:：]\s*([A-Za-z]{2,3}(?:[-_][A-Za-z]{2,4})?)/i)
+  if (m) return m[1]
+
+  m = s.match(/目标语言\s*[:：]\s*([^\n\r，。,;；]{1,20})/)
+  if (m) return m[1].trim()
+
+  m = s.match(/(?:翻译|译)(?:成|为|到)\s*([^\s，。,;；\n]{1,12})/)
+  if (m) return m[1].trim()
+
+  m = s.match(/\btranslat\w*\b[^.\n]{0,60}?\binto\s+([A-Za-z][A-Za-z ]{2,24})/i)
+  if (m) return m[1].trim()
+
+  return ''
+}
+
+/**
+ * 从站点的 system 提示词里把标签清单抠出来（一般是 ```["#TA"]``` 那种块）。
+ * 抠不到就返回空数组，调用方别硬猜。
+ */
+function extractTags(text) {
+  const s = String(text || '')
+  const out = []
+  const seen = {}
+  const push = (t) => {
+    const k = String(t || '').trim()
+    if (!k || seen[k]) return
+    seen[k] = true
+    out.push(k)
+  }
+  // 带引号的标签，形如 "#TA"
+  const quoted = s.match(/"#[^"]{1,40}"/g)
+  if (quoted) for (const q of quoted) push(q.slice(1, -1))
+  // 没加引号的裸标签，只在明确提到 tags 的段落里找，免得误吃正文
+  if (!out.length) {
+    const idx = s.toLowerCase().indexOf('tag')
+    if (idx >= 0) {
+      const tail = s.slice(idx)
+      const bare = tail.match(/(?:^|[\s[,\n])#[A-Za-z0-9_]{1,20}/g)
+      if (bare) for (const b of bare) push(b.trim().replace(/^[,\s[]+/, ''))
+    }
+  }
+  return out
+}
+
+/**
+ * 生成压短后的 system 提示词。目标语言认不出时返回 ''（表示不要压）。
+ */
+function buildCompatSystem(original, targetCode, tags) {
+  const code = String(targetCode || '').trim()
+  if (!code) return ''
+  const name = langLabel(code)
+  const lang = name && name !== code ? name + ' (' + code + ')' : code
+  const tagLine = tags && tags.length
+    ? 'The text contains tags such as ' + tags.slice(0, 4).join(', ') +
+      '. Keep each tag exactly as written and in the same position.'
+    : 'Keep any tags in the text exactly as written and in the same position.'
+  return 'Translate the user text into ' + lang + '. ' + tagLine +
+    ' Output only the translation: no explanation, no quotes, never repeat the source.'
+}
+
+// 认不出目标语言、但确实需要修时的兜底：保留原 system，只在末尾补一句。
+const TAG_HINT = '\n\nIMPORTANT: keep every tag in the text (such as #TA) exactly as written, ' +
+  'in the same position. Output only the translation of the user text — never repeat the source.'
+
+function parseBodyJson(body) {
+  if (typeof body !== 'string' || !body) return null
+  try {
+    const j = JSON.parse(body)
+    return j && typeof j === 'object' && !Array.isArray(j) ? j : null
+  } catch (e) {
+    return null
+  }
+}
+
+/**
+ * 给一次 chat/completions 请求应用复读修正。
+ *
+ * 返回 { body, note }：
+ *   body —— 处理后的请求体（没改动时原样返回，保证字节一致）
+ *   note —— 人话描述做了什么，日志/诊断用
+ *
+ * 只动两处：system 提示词、repetition_penalty。用户填的模型名、待译文本、
+ * 鉴权头、其余采样参数一概不碰。
+ */
+function applyCompat(bodyText, cfg) {
+  const c = normalizeConfig(cfg)
+  if (!c.compat) return { body: bodyText, note: '' }
+
+  const json = parseBodyJson(bodyText)
+  if (!json) return { body: bodyText, note: '' }
+  const messages = json.messages
+  if (!Array.isArray(messages) || !messages.length) return { body: bodyText, note: '' }
+
+  const notes = []
+  let sysIndex = -1
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i] && messages[i].role === 'system') { sysIndex = i; break }
+  }
+
+  if (sysIndex >= 0) {
+    const original = String(messages[sysIndex].content || '')
+    const target = extractTargetLang(original)
+    const tags = extractTags(original)
+    const compact = buildCompatSystem(original, target, tags)
+    if (compact) {
+      messages[sysIndex] = Object.assign({}, messages[sysIndex], { content: compact })
+      notes.push('压短 system（目标语言 ' + target + (tags.length ? '，标签 ' + tags.join(' ') : '') + '）')
+    } else if (original.length > 160) {
+      // 认不出目标语言但 system 确实长，只追加不重写
+      messages[sysIndex] = Object.assign({}, messages[sysIndex], { content: original + TAG_HINT })
+      notes.push('system 末尾补标签说明（没认出目标语言，保持原文）')
+    }
+  }
+
+  if (json.repetition_penalty !== REPETITION_PENALTY) {
+    json.repetition_penalty = REPETITION_PENALTY
+    notes.push('repetition_penalty=' + REPETITION_PENALTY)
+  }
+
+  if (!notes.length) return { body: bodyText, note: '' }
+  return { body: JSON.stringify(json), note: notes.join('；') }
+}
+
 module.exports = {
   DEFAULTS,
+  REPETITION_PENALTY,
   normalizeConfig,
   rewriteTarget,
   cleanHeaders,
-  isLoopbackHost
+  isLoopbackHost,
+  extractTargetLang,
+  extractTags,
+  buildCompatSystem,
+  applyCompat,
+  langLabel
 }

@@ -129,21 +129,27 @@ if (store) {
     const snap = store.snapshot()
     check('store: 有 unsloth 设置块', Boolean(snap.settings.unsloth), snap.settings && Object.keys(snap.settings))
     check('store: 默认关闭', snap.settings.unsloth.enabled === false)
-    check('store: 只有 enabled 一个字段', JSON.stringify(Object.keys(snap.settings.unsloth)), '["enabled"]')
+    check('store: 复读修正默认关', snap.settings.unsloth.compat === false)
+    check('store: 字段就这三个', JSON.stringify(Object.keys(snap.settings.unsloth)), '["enabled","compat","port"]')
 
     store.updateSettings({ unsloth: { enabled: true } })
     const snap2 = store.snapshot()
     check('store: 能写入 enabled', snap2.settings.unsloth.enabled === true)
 
+    store.updateSettings({ unsloth: { compat: true } })
+    check('store: 能写入 compat', store.snapshot().settings.unsloth.compat, true)
+    check('store: 写 compat 不影响 enabled', store.snapshot().settings.unsloth.enabled, true)
+
     // 只传一半字段时不能把其余字段抹成 undefined
     store.updateSettings({ unsloth: {} })
     const snap3 = store.snapshot()
     check('store: 空更新不关掉开关', snap3.settings.unsloth.enabled, true)
+    check('store: 空更新不关掉复读修正', snap3.settings.unsloth.compat, true)
 
     // 老版本设置里带了 base / apiKey / forceModel，升级上来应当被丢掉
     store.updateSettings({ unsloth: { enabled: true, base: 'http://x', apiKey: 'k', forceModel: 'm' } })
     const snap4 = store.snapshot()
-    check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled"]')
+    check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled","compat","port"]')
   } catch (e) {
     check('store 读写', false, String(e && e.message ? e.message : e))
   }
@@ -205,7 +211,7 @@ try {
 // ---------------- 管理页 DOM 里的新元素 id 都存在 ----------------
 try {
   const html = fs.readFileSync(path.join(root, 'src/ui/manage.html'), 'utf8')
-  const ids = ['unslothOn', 'unslothPort', 'unslothProbe', 'unslothState']
+  const ids = ['unslothOn', 'unslothCompat', 'unslothPort', 'unslothProbe', 'unslothState']
   for (const id of ids) check('manage.html 有 #' + id, html.includes('id="' + id + '"'))
 
   const js = fs.readFileSync(path.join(root, 'src/ui/manage.js'), 'utf8')

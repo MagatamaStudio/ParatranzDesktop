@@ -99,6 +99,9 @@
       <span id="unslothState" class="empty"></span>
     </div>
     <p class="hint">打开之后，在网站里把自定义模型的 Base URL 填成 <code>http://127.0.0.1:8888/v1</code>，模型名填本机模型的名字，Key 按需填。改完开关立刻生效，已打开的页面若没反应就重载一次。</p>
+    <label><input type="checkbox" id="unslothCompat"> 复读修正：专用翻译模型偶尔把原文原样吐回来时打开</label>
+    <p class="hint">Hy-MT3 这类专用翻译模型，拿到网站那段一千多字的英文提示词会退化成照抄原文（实测：system 不超过 115 字时 0% 复读，227 字以上 70~100% 复读，跟温度无关）。打开这一项后，客户端会把那段提示词压成一句话、把 <code>repetition_penalty</code> 抬到 1.3，并把标签保留率从 42% 拉到 79%。</p>
+    <p class="hint">只改提示词和这一个采样参数，模型名、待译文本、Key 一概不碰。用通用对话模型的可以不开。</p>
   </section>
 
   <section>

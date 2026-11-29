@@ -2,8 +2,12 @@
 
 // 把页面里发往「本机带端口的地址」的请求转成 http 发出去。
 //
-// 只有这一个职责。模型名、API Key、Base URL 都由网站自己的「自定义模型」设置负责，
-// 这里不碰请求体、不改响应、不动鉴权头。
+// 主职责只有这一条：换传输通道。模型名、API Key、Base URL 都由网站自己的
+// 「自定义模型」设置负责，这里不碰、不改响应、不动鉴权头。
+//
+// 唯一的例外是「复读修正」（compat，默认关）：Hy-MT3 这类专用翻译模型拿到站点
+// 那段一千多字的 system 会照抄原文，需要在请求体里压短 system 并抬 repetition_penalty。
+// 逻辑在 src/shared/unsloth.js 的 applyCompat，那里有实测数据。
 //
 // 页面 → postMessage → preload → IPC → 这里 node:http → 本机模型服务 → 原路返回。
 
@@ -24,6 +28,11 @@ function settings() {
     raw = null
   }
   return shared.normalizeConfig(raw || {})
+}
+
+// 只有 chat/completions 值得修；别的端点（embeddings、models）原样转发
+function isChatPath(path) {
+  return /\/chat\/completions(\?|$)/i.test(String(path || ''))
 }
 
 function reply(sender, channel, payload) {
@@ -48,6 +57,17 @@ function forward(sender, msg) {
 
   let body = msg.body
   if (body != null && typeof body !== 'string') body = String(body)
+
+  // 复读修正：只改 system 和 repetition_penalty，改完要重算 content-length
+  if (body && isChatPath(path)) {
+    const fixed = shared.applyCompat(body, settings())
+    if (fixed && fixed.body && fixed.body !== body) {
+      body = fixed.body
+      if (fixed.note) console.log('[本机模型] 复读修正：' + fixed.note)
+      delete headers['content-length']
+      headers['content-length'] = Buffer.byteLength(body)
+    }
+  }
 
   let finished = false
   let acc = ''

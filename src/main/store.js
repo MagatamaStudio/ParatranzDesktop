@@ -15,10 +15,12 @@ const DEFAULT_DOC = {
     revealScope: 'global',
     showPageFab: true,
     autoClearBlockedMail: false,
-    // 本机模型：把 https://127.0.0.1:<port> 的请求改走 http。
+    // 本机模型：把发往 127.0.0.1:<port> 的请求截走、由主进程用 http 转发。
     // 默认关，免得没装本机模型服务的人被无谓地改写。
+    // compat = 复读修正（Hy-MT3 这类专用翻译模型会照抄原文），也默认关。
     unsloth: {
       enabled: false,
+      compat: false,
       port: 8888
     }
   }
@@ -32,6 +34,7 @@ function normalizeUnsloth(raw) {
   const port = Number(src.port)
   return {
     enabled: src.enabled === true,
+    compat: src.compat === true,
     port: Number.isFinite(port) && port > 0 && port < 65536 ? Math.floor(port) : DEFAULT_UNSLOTH.port
   }
 }
