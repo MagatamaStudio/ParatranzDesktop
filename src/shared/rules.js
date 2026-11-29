@@ -75,6 +75,64 @@ function toFullWidth(ch) {
   return String.fromCharCode(ch.charCodeAt(0) + FW_OFFSET)
 }
 
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * 把标签（站点 system 提示词里列出来的那些，比如 %K%P、{user}）从待翻文本里拆出来，
+ * 标成「不翻译」。
+ *
+ * 为什么必须这么干：%K%P 在提示词里被点名要求保留，模型仍然会时不时改成
+ * |%K%||%P| 或者吃掉一半 —— 实测靠提示词守不住。这些是机器要读的标记，
+ * 一旦被改，游戏里就会显示错或者直接崩。留在捕获区外面最省事。
+ */
+function protectTags(text, tags) {
+  const src = String(text == null ? '' : text)
+  const list = (Array.isArray(tags) ? tags : [])
+    .map((t) => String(t || ''))
+    .filter((t) => t.length > 0)
+    .sort((a, b) => b.length - a.length)
+  if (!list.length) return [{ text: src, translate: true }]
+
+  let re
+  try {
+    re = new RegExp(list.map(escapeRe).join('|'), 'g')
+  } catch (e) {
+    return [{ text: src, translate: true }]
+  }
+
+  const out = []
+  let last = 0
+  let guard = 0
+  let m = re.exec(src)
+  while (m !== null && guard++ < 500) {
+    if (m.index > last) out.push({ text: src.slice(last, m.index), translate: true })
+    out.push({ text: m[0], translate: false })
+    last = m.index + m[0].length
+    if (m[0].length === 0) {
+      if (last >= src.length) break
+      re.lastIndex = last + 1
+    }
+    m = re.exec(src)
+  }
+  if (last < src.length) out.push({ text: src.slice(last), translate: true })
+  return out.length ? out : [{ text: src, translate: true }]
+}
+
+/**
+ * 先按用户规则圈出可翻区，再把每个可翻区里的标签拆出来。
+ * 返回 { matched, ruleId, segments } —— segments 拼起来等于原文。
+ */
+function splitWithTags(text, ruleList, tags) {
+  const base = splitByRules(text, ruleList)
+  const out = []
+  for (const seg of base.segments) {
+    if (!seg.translate) { out.push(seg); continue }
+    for (const sub of protectTags(seg.text, tags)) out.push(sub)
+  }
+  return { matched: base.matched, ruleId: base.ruleId, error: base.error || null, segments: out }
+}
 // 半角标点 → 全角标点的映射。只收「宽度」意义上成对的那些，
 // 另加两个习惯用法（。↔. 、 、↔,），它们在中文里也常跟源文宽度走。
 const PUNCT_PAIRS = [
@@ -314,6 +372,8 @@ module.exports = {
   matchEndPunctuation,
   matchCharWidth,
   matchHalfPunct,
+  protectTags,
+  splitWithTags,
   END_PUNCT,
   splitByRule,
   splitByRules,

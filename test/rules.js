@@ -86,6 +86,28 @@ check('全角句号源文不动', rules.matchHalfPunct('そうか。', '这样�
 check('无半角源文不动', rules.matchHalfPunct('そうか', '这样啊'), '这样啊')
 check('空源文不动', rules.matchHalfPunct('', '等等！'), '等等！')
 check('空译文不炸', rules.matchHalfPunct('待って!', ''), '')
+// ---------------- 标签保护 ----------------
+// %K%P 靠提示词守不住，实测会被改成 |%K%||%P| 或吃掉一半。
+// 只能把它从送翻文本里拆出去。
+check('末尾标签被拆出', rules.protectTags('そうか%K%P', ['%K%P']),
+  [{ text: 'そうか', translate: true }, { text: '%K%P', translate: false }])
+check('中间标签被拆出', rules.protectTags('A%K%PB', ['%K%P']).map((s) => (s.translate ? 'T' : 'K')), ['T', 'K', 'T'])
+check('多个标签', rules.protectTags('A%K%P B%P%K', ['%K%P', '%P%K']).filter((s) => !s.translate).map((s) => s.text),
+  ['%K%P', '%P%K'])
+check('占位符也被拆', rules.protectTags('{user}さん', ['{user}'])[0].text, '{user}')
+check('没有标签就整段可翻', rules.protectTags('そうか', ['%K%P']), [{ text: 'そうか', translate: true }])
+check('标签清单为空就整段可翻', rules.protectTags('そうか%K%P', []), [{ text: 'そうか%K%P', translate: true }])
+check('标签含正则元字符也能匹配', rules.protectTags('a(b)c', ['(b)']).filter((s) => !s.translate)[0].text, '(b)')
+for (const [src, tags] of [['そうか%K%P', ['%K%P']], ['A%K%PB', ['%K%P']], ['{user}さん', ['{user}']], ['そうか', ['%K%P']]]) {
+  const segs = rules.protectTags(src, tags)
+  check('标签保护拼回原文 ' + src, segs.map((s) => s.text).join(''), src)
+}
+
+// 和规则组合：规则先圈范围，标签再拆
+const combo = rules.splitWithTags('【A】「そうか」%K%P', [{ id: 'q', pattern: '「([^」]*)」', enabled: true }], ['%K%P'])
+check('组合：送翻只有台词', combo.segments.filter((s) => s.translate).map((s) => s.text), ['そうか'])
+check('组合：标签被保护', combo.segments.filter((s) => !s.translate).map((s) => s.text), ['【A】', '「', '」', '%K%P'])
+check('组合：拼回原文', combo.segments.map((s) => s.text).join(''), '【A】「そうか」%K%P')
 // ---------------- 单条规则切分 ----------------
 const SRC = '0000ABCD,64,【角色】「サンプルの台詞です」%K%P'
 

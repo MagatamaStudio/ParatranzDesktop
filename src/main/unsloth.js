@@ -178,20 +178,31 @@ function postUpstream(port, path, headers, bodyText) {
  */
 function planSplit(body, cfg, projectId) {
   const rulesList = (cfg.rules || []).filter((r) => r.enabled && r.pattern)
-  if (!rulesList.length) return null
 
   const json = parseBody(body)
   if (!json) return null
   const ui = lastUserIndex(json)
   if (ui < 0) return null
 
+  // system 里列出来的标签（%K%P、{user} 这类）一律不进模型 ——
+  // 提示词要求保留也不保险，实测会被改成 |%K%||%P| 或者吃掉一半。
+  const sysIdx = json.messages.findIndex((m) => m && m.role === 'system')
+  const tags = sysIdx >= 0 ? shared.extractTags(String(json.messages[sysIdx].content || '')) : []
+
+  if (!rulesList.length && !tags.length) return null
+
   const original = json.messages[ui].content
   // 术语表先替换到位：命中的人名直接换成译名，模型连看都看不到
   const terms = cfg.resolveNames ? termsFor(projectId) : new Map()
   const replaced = cfg.resolveNames ? rules.substituteNames(original, terms) : original
 
-  const res = rules.splitByRules(replaced, rulesList)
-  if (!res.matched) return null
+  const res = rules.splitWithTags(replaced, rulesList, tags)
+  // 有用户规则时，规则没命中就整句翻（跟以前一致）；
+  // 没规则时，只有标签确实被拆出来了才接管（res.matched 这时是 false，
+  // 它反映的是「规则命中」，不是「标签命中」，别用它判断）
+  const hasProtected = res.segments.some((s) => s.translate === false)
+  if (rulesList.length && !res.matched) return null
+  if (!rulesList.length && !hasProtected) return null
 
   const texts = res.segments.filter((s) => s.translate).map((s) => s.text)
   if (!texts.length) return null

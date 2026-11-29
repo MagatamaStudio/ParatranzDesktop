@@ -193,10 +193,14 @@ async function main() {
   check('compat 关：服务端收到 1 个请求', received.length, 1)
   if (received.length) {
     const r = received[0]
-    check('compat 关：请求体字节完全一致', r.body === rawBody)
     const j = JSON.parse(r.body)
+    const orig = JSON.parse(rawBody)
+    // system 一个字节都不能动 —— compat 关着的意义就在这儿
+    check('compat 关：system 一字未改', j.messages[0].content, orig.messages[0].content)
     check('compat 关：system 没被压短', j.messages[0].content.length > 1000, j.messages[0].content.length)
     check('compat 关：没有塞 repetition_penalty', j.repetition_penalty === undefined)
+    // 但标签（#TA）现在会被拆出去，不再送给模型 —— 这是修 %K%P 被改坏时加的
+    check('compat 关：标签被拆出 user 消息', j.messages[1].content.indexOf('#TA') < 0, true)
   }
   const res1 = sent.find((s) => s.channel === mainUnsloth.RES)
   check('compat 关：响应回给了页面', Boolean(res1 && res1.payload && res1.payload.status === 200))
