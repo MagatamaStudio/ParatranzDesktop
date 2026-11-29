@@ -120,7 +120,7 @@ check('顶栏菜单：除账号列表外不应有子菜单', nested.length === a
 check('顶栏菜单：有屏蔽当前页', names.some((n) => /屏蔽本|屏蔽此/.test(n)), names)
 check('顶栏菜单：有临时显示', names.some((n) => /临时显示/.test(n)))
 check('顶栏菜单：有本机模型开关', names.some((n) => /本机模型/.test(n)), names)
-check('顶栏菜单：有屏蔽管理', names.some((n) => /屏蔽管理/.test(n)))
+check('顶栏菜单：有设置入口', names.some((n) => /^设置…$/.test(n)), names)
 check('顶栏菜单：有开发者工具', names.some((n) => /开发者工具/.test(n)))
 check('顶栏菜单：有退出', names.some((n) => /退出/.test(n)))
 
@@ -137,7 +137,7 @@ check('顶栏菜单：分隔线不超过 5 条', sepCount <= 5, sepCount)
 const localItem = tpl.find((i) => i && /本机模型/.test(i.label || ''))
 check('顶栏菜单：本机模型项是 checkbox', localItem && localItem.type === 'checkbox')
 check('顶栏菜单：默认未勾选', localItem && localItem.checked === false)
-// 顶栏只有一个开关，不该再挂「设置…」那一行（要进设置请开屏蔽管理）
+// 顶栏只有一个开关，不该再挂「设置…」那一行（要进设置请开设置窗口）
 check('顶栏菜单：本机模型只占一行', tpl.filter((i) => i && /本机模型/.test(i.label || '')).length === 1,
   tpl.filter((i) => i && /本机模型/.test(i.label || '')).map((i) => i.label))
 
@@ -175,9 +175,9 @@ check('应用菜单：本机模型栏有开关', localLabels.some((n) => /允许
 check('应用菜单：本机模型栏有设置入口', localLabels.some((n) => /设置/.test(n)), localLabels)
 
 const allAppLabels = flatLabels(appTpl)
-check('应用菜单：没有重复的「打开屏蔽管理」', allAppLabels.filter((n) => /打开屏蔽管理/.test(n)).length === 0, allAppLabels.filter((n) => /屏蔽管理/.test(n)))
-check('应用菜单：屏蔽管理统一叫「屏蔽管理…」', allAppLabels.filter((n) => /屏蔽管理/.test(n)).every((n) => n === '屏蔽管理…'),
-  allAppLabels.filter((n) => /屏蔽管理/.test(n)))
+check('应用菜单：没有重复的「打开设置」', allAppLabels.filter((n) => /打开设置/.test(n)).length === 0, allAppLabels.filter((n) => /设置/.test(n)))
+check('应用菜单：设置统一叫「设置…」', allAppLabels.filter((n) => /^设置/.test(n)).every((n) => n === '设置…'),
+  allAppLabels.filter((n) => /设置/.test(n)))
 
 // ---------------- 7) 两个菜单的本机模型开关共享同一份状态 ----------------
 store.updateSettings({ unsloth: { enabled: true } })

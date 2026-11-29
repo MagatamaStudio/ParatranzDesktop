@@ -223,7 +223,7 @@ function pageWallKey(rules, href) {
   return ''
 }
 
-// 这个 URL 指向的是哪个可屏蔽对象。菜单、页面右下角的按钮、屏蔽管理里的按钮
+// 这个 URL 指向的是哪个可屏蔽对象。菜单、页面右下角的按钮、设置窗口里的按钮
 // 都问同一个问题，别在三个地方各解析一遍。
 function targetOfUrl(href) {
   const info = parseSiteUrl(href)

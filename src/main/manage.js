@@ -7,6 +7,9 @@ const store = require('./store')
 const windows = require('./windows')
 
 const PRELOAD = path.join(__dirname, '..', 'preload', 'manage.js')
+// 设置页里只留一句「使用说明」，细节都在 wiki。地址写死在这里，
+// 不让渲染进程传 URL 进来 —— 少一个能 openExternal 任意地址的口子。
+const WIKI_URL = 'https://github.com/MagatamaStudio/ParatranzDesktop/wiki'
 let manageWin = null
 
 function openManageWindow() {
@@ -16,11 +19,11 @@ function openManageWindow() {
     return manageWin
   }
   manageWin = new BrowserWindow({
-    width: 760,
-    height: 640,
+    width: 880,
+    height: 680,
     minWidth: 560,
     minHeight: 420,
-    title: '屏蔽管理',
+    title: '设置',
     backgroundColor: '#1b1b1b',
     autoHideMenuBar: true,
     webPreferences: {
@@ -57,7 +60,7 @@ function registerManageIpc() {
   ipcMain.handle('manage:reveal-all', (e, on) => { store.setRevealAll(on); return store.snapshot() })
   ipcMain.handle('manage:settings', (e, patch) => { store.updateSettings(patch); return store.snapshot() })
 
-  // 「屏蔽当前页面」和菜单里那条命令是同一条路径；对话框挂在屏蔽管理上，
+  // 「屏蔽当前页面」和菜单里那条命令是同一条路径；对话框挂在设置窗口上，
   // 不然确认框弹在用户没在看的那个窗口上。menu 反向依赖 manage，这里延迟引入。
   ipcMain.handle('manage:current-target', () => require('./menu').currentPageTarget())
   ipcMain.handle('manage:block-current', (e) => {
@@ -67,6 +70,11 @@ function registerManageIpc() {
 
   ipcMain.handle('manage:open-site', (e, opts) => {
     windows.createSiteWindow(opts || {})
+    return { ok: true }
+  })
+
+  ipcMain.handle('app:open-wiki', () => {
+    require('electron').shell.openExternal(WIKI_URL)
     return { ok: true }
   })
 

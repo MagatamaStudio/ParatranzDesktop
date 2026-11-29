@@ -192,7 +192,7 @@ function revealProject(id) {
 }
 
 function revealUser(idOrName) {
-  // 屏蔽管理里传的是已归一化的 key（id:123 / name:foo），这里必须原样认，
+  // 设置窗口里传的是已归一化的 key（id:123 / name:foo），这里必须原样认，
   // 否则 userKeyOf 会把它当成用户名，解掉的是一条不存在的记录
   const key = normalizeUserKey(idOrName)
   if (!key) return

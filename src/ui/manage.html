@@ -2,131 +2,148 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <title>屏蔽管理</title>
+  <title>设置</title>
   <link rel="stylesheet" href="manage.css">
 </head>
 <body>
-  <header>
-    <h1>屏蔽管理</h1>
-    <label class="reveal-all">
-      <input type="checkbox" id="revealAll">
-      <span>临时显示所有被屏蔽内容（重启后自动恢复）</span>
-    </label>
-  </header>
-
-  <section>
-    <h2>从当前页面屏蔽</h2>
-    <div class="add-row">
-      <button id="blockCurrent" disabled>屏蔽当前页面</button>
-      <span class="hint" id="blockCurrentHint">正在读取站点窗口…</span>
+  <!-- 左边这一列是分节导航。窄屏（手机）会折成顶部一条横向可滚的条，见 manage.css 的媒体查询 -->
+  <nav class="side" id="sideNav">
+    <div class="side-group">
+      <div class="side-title">屏蔽</div>
+      <a href="#secBlockCurrent" data-sec="secBlockCurrent">从当前页面屏蔽</a>
+      <a href="#secProjects" data-sec="secProjects">屏蔽的项目</a>
+      <a href="#secUsers" data-sec="secUsers">屏蔽的用户</a>
     </div>
-    <p class="hint">和页面右下角那个按钮是同一件事，只是搬到这个窗口里来；点下去同样会弹一次确认。</p>
-  </section>
-
-  <section>
-    <h2>屏蔽的项目</h2>
-    <div class="add-row">
-      <input type="text" id="projectId" placeholder="项目 ID，例如 10709">
-      <input type="text" id="projectName" placeholder="备注名（可留空）">
-      <button id="addProject">添加</button>
+    <div class="side-group">
+      <div class="side-title">账号</div>
+      <a href="#secLogin" data-sec="secLogin">登录</a>
+      <a href="#secAccounts" data-sec="secAccounts">账号窗口</a>
     </div>
-    <table id="projectTable">
-      <thead><tr><th>名称</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <p class="empty" id="projectEmpty">还没有屏蔽任何项目。</p>
-  </section>
-
-  <section>
-    <h2>屏蔽的用户</h2>
-    <div class="add-row">
-      <input type="text" id="userId" placeholder="用户 ID">
-      <input type="text" id="userName" placeholder="或用户名 username">
-      <button id="addUser">添加</button>
+    <div class="side-group">
+      <div class="side-title">其他</div>
+      <a href="#secPlugins" data-sec="secPlugins">插件</a>
+      <a href="#unslothSection" data-sec="unslothSection" id="navUnsloth">本机模型</a>
+      <a href="#secBehavior" data-sec="secBehavior">提醒与行为</a>
     </div>
-    <table id="userTable">
-      <thead><tr><th>用户名</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <p class="empty" id="userEmpty">还没有屏蔽任何用户。</p>
-  </section>
+  </nav>
 
-  <section>
-    <h2>登录</h2>
-    <p class="hint">不用在客户端里输密码：在系统浏览器打开个人中心，复制那枚 32 位 Token 贴进来，客户端自己在对应账号的会话里换回登录状态。</p>
-    <div class="add-row">
-      <select id="loginAccount"></select>
-      <input type="text" id="loginToken" placeholder="32 位 Token" size="34">
-      <button id="openTokenPage">在浏览器打开个人中心</button>
-      <button id="doLogin">登录</button>
-      <span id="loginState" class="empty">未登录</span>
-    </div>
-  </section>
+  <main>
+    <header>
+      <h1>设置</h1>
+      <label class="reveal-all">
+        <input type="checkbox" id="revealAll">
+        <span>临时显示所有被屏蔽内容（重启后自动恢复）</span>
+      </label>
+    </header>
 
-  <section>
-    <h2>账号窗口</h2>
-    <div class="add-row">
-      <input type="text" id="accountName" placeholder="新账号备注名">
-      <button id="addAccount">新增账号</button>
-    </div>
-    <ul id="accountList"></ul>
-    <p class="hint">每个账号有独立的登录状态窗口，互不干扰；屏蔽名单是全局共用的。</p>
-  </section>
+    <section id="secBlockCurrent">
+      <h2>从当前页面屏蔽</h2>
+      <div class="add-row">
+        <button id="blockCurrent" disabled>屏蔽当前页面</button>
+        <span class="hint" id="blockCurrentHint">正在读取站点窗口…</span>
+      </div>
+    </section>
 
-  <section>
-    <h2>插件</h2>
-    <p class="hint">把 .user.js / .js / .css 丢进插件文件夹就会自动生效，支持 Tampermonkey 的 ==UserScript== 头部里的 @match 与 @include。脚本在屏蔽引擎之后运行，绕不过屏蔽。改完要重载窗口才生效（不会替你刷新，免得打断正在编辑的译文）。</p>
-    <div class="add-row">
-      <button id="openPluginFolder">打开插件文件夹</button>
-      <button id="refreshPlugins" class="ghost">重新扫描</button>
-      <span id="pluginHint" class="empty"></span>
-    </div>
-    <table id="pluginTable">
-      <thead><tr><th>插件</th><th>类型</th><th>匹配</th><th>大小</th><th>启用</th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <p class="empty" id="pluginEmpty">插件文件夹里还没有文件。</p>
-  </section>
+    <section id="secProjects">
+      <h2>屏蔽的项目</h2>
+      <div class="add-row">
+        <input type="text" id="projectId" placeholder="项目 ID，例如 10709">
+        <input type="text" id="projectName" placeholder="备注名（可留空）">
+        <button id="addProject">添加</button>
+      </div>
+      <table id="projectTable">
+        <thead><tr><th>名称</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="projectEmpty">还没有屏蔽任何项目。</p>
+    </section>
 
-  <section id="unslothSection">
-    <h2>本机模型</h2>
-    <p class="hint">网站的「自定义模型」只收 http/https 的 Base URL，而 https 页面上访问 127.0.0.1 会被浏览器拦（填 http 是混合内容，填 https 是 TLS 握手失败）。打开这一项，发往本机带端口的请求会改由客户端用 http 转发，能直接连上本机的模型服务。</p>
-    <p class="hint">模型名、API Key、Base URL 都在 <b>网站自己的设置 → 自定义模型</b> 里填，这里不碰。本项只负责把请求送出去。</p>
-    <label><input type="checkbox" id="unslothOn"> 允许连接本机模型服务（127.0.0.1 / localhost）</label>
-    <div class="add-row">
-      <input type="text" id="unslothPort" placeholder="端口（留空则自动试 8888 / 11434 / 8000 / 1234）" size="34">
-      <button id="unslothProbe" class="ghost">测试连接</button>
-      <span id="unslothState" class="empty"></span>
-    </div>
-    <p class="hint">打开之后，在网站里把自定义模型的 Base URL 填成 <code>http://127.0.0.1:8888/v1</code>，模型名填本机模型的名字，Key 按需填。改完开关立刻生效，已打开的页面若没反应就重载一次。</p>
-    <label><input type="checkbox" id="unslothCompat"> 复读修正：专用翻译模型偶尔把原文原样吐回来时打开</label>
-    <p class="hint">Hy-MT3 这类专用翻译模型，拿到网站那段一千多字的英文提示词会退化成照抄原文（实测：system 不超过 115 字时 0% 复读，227 字以上 70~100% 复读，跟温度无关）。打开这一项后，客户端会把那段提示词压成一句话、把 <code>repetition_penalty</code> 抬到 1.3，并把标签保留率从 42% 拉到 79%。</p>
-    <p class="hint">只改提示词和这一个采样参数，模型名、待译文本、Key 一概不碰。用通用对话模型的可以不开。</p>
-  </section>
+    <section id="secUsers">
+      <h2>屏蔽的用户</h2>
+      <div class="add-row">
+        <input type="text" id="userId" placeholder="用户 ID">
+        <input type="text" id="userName" placeholder="或用户名 username">
+        <button id="addUser">添加</button>
+      </div>
+      <table id="userTable">
+        <thead><tr><th>用户名</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="userEmpty">还没有屏蔽任何用户。</p>
+    </section>
 
-  <section>
-    <h2>提醒与行为</h2>
-    <label><input type="checkbox" id="notifyOn"> 新消息 / 被审核时弹系统通知</label>
-    <label>通知轮询间隔
-      <select id="notifyInterval">
-        <option value="20">20 秒</option>
-        <option value="45">45 秒</option>
-        <option value="90">90 秒</option>
-        <option value="300">5 分钟</option>
-      </select>
-    </label>
-    <label><input type="checkbox" id="closeToTray"> 关闭主窗口时留在托盘</label>
-    <label><input type="checkbox" id="fabOn"> 在项目页 / 用户页右下角显示「屏蔽本项目 / 屏蔽此用户」按钮</label>
-    <p class="hint">默认显示。嫌它压住正文就关掉，屏蔽照旧可以从本页右键、菜单里的「屏蔽当前项目 / 当前用户」，或者上面那个「从当前页面屏蔽」按钮发起。</p>
-    <label><input type="checkbox" id="autoClearMail"> 被屏蔽者的私信完全隐藏，并自动标为已读</label>
-    <p class="hint">默认关闭。开启后私信列表里被屏蔽者的行会整条消失，客户端同时调用站点自己的接口把与该人的会话标记已读（效果等同于你在网页上点开那条会话）——这会改动服务器上的已读状态，且不可撤销。关闭时保留该行、只显示「已屏蔽用户」与「内容已隐藏」，未读由站点自身机制清除。</p>
-    <label><input type="checkbox" id="dumpShapes"> 记录接口原始结构（调试用，写入设置目录 shape-dump）</label>
-  </section>
+    <section id="secLogin">
+      <h2>登录</h2>
+      <div class="add-row">
+        <select id="loginAccount"></select>
+        <input type="text" id="loginToken" placeholder="32 位 Token" size="34">
+        <button id="openTokenPage">在浏览器打开个人中心</button>
+        <button id="doLogin">登录</button>
+        <span id="loginState" class="empty">未登录</span>
+      </div>
+    </section>
+
+    <section id="secAccounts">
+      <h2>账号窗口</h2>
+      <div class="add-row">
+        <input type="text" id="accountName" placeholder="新账号备注名">
+        <button id="addAccount">新增账号</button>
+      </div>
+      <ul id="accountList"></ul>
+      <p class="hint">每个账号独立登录状态；屏蔽名单全局共用。</p>
+    </section>
+
+    <section id="secPlugins">
+      <h2>插件</h2>
+      <div class="add-row">
+        <button id="openPluginFolder">打开插件文件夹</button>
+        <button id="refreshPlugins" class="ghost">重新扫描</button>
+        <span id="pluginHint" class="empty"></span>
+      </div>
+      <table id="pluginTable">
+        <thead><tr><th>插件</th><th>类型</th><th>匹配</th><th>大小</th><th>启用</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="empty" id="pluginEmpty">插件文件夹里还没有文件。</p>
+      <p class="hint">丢进去就生效，认 @match / @include；改完要重载窗口。</p>
+    </section>
+
+    <section id="unslothSection">
+      <h2>本机模型</h2>
+      <label><input type="checkbox" id="unslothOn"> 允许连接本机模型服务（127.0.0.1 / localhost）</label>
+      <div class="add-row">
+        <input type="text" id="unslothPort" placeholder="端口（留空自动探测）" size="34">
+        <button id="unslothProbe" class="ghost">测试连接</button>
+        <span id="unslothState" class="empty"></span>
+      </div>
+      <label><input type="checkbox" id="unslothCompat"> 复读修正</label>
+      <p class="hint">模型名、Key、Base URL 在网站的「自定义模型」里填，这里只负责把请求送出去。复读修正会压短提示词并抬高 repetition_penalty，其余不动。</p>
+    </section>
+
+    <section id="secBehavior">
+      <h2>提醒与行为</h2>
+      <label><input type="checkbox" id="notifyOn"> 新消息 / 被审核时弹系统通知</label>
+      <label>通知轮询间隔
+        <select id="notifyInterval">
+          <option value="20">20 秒</option>
+          <option value="45">45 秒</option>
+          <option value="90">90 秒</option>
+          <option value="300">5 分钟</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="closeToTray"> 关闭主窗口时留在托盘</label>
+      <label><input type="checkbox" id="fabOn"> 在项目页 / 用户页右下角显示屏蔽按钮</label>
+      <label><input type="checkbox" id="autoClearMail"> 被屏蔽者的私信完全隐藏，并自动标为已读</label>
+      <p class="hint">会改动服务器上的已读状态，不可撤销。</p>
+      <label><input type="checkbox" id="dumpShapes"> 记录接口原始结构（调试用）</label>
+    </section>
+  </main>
 
   <footer>
     <button id="export">导出名单</button>
     <button id="import">导入名单</button>
     <button id="openSite">打开 Paratranz</button>
+    <a href="#" id="openWiki">使用说明</a>
     <span id="status"></span>
   </footer>
 

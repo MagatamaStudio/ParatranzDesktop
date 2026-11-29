@@ -15,7 +15,7 @@ function accountLabel(account) {
   return a ? a.name : account
 }
 
-// 屏蔽管理窗口要按这个结果决定按钮上写什么；它只读，不改任何东西。
+// 设置窗口要按这个结果决定按钮上写什么；它只读，不改任何东西。
 // 传 win 就用那个窗口（顶栏菜单知道自己属于谁），否则取当前活动站点窗口。
 function currentPageTarget(win) {
   const target = win && !win.isDestroyed() ? win : windows.activeSiteWindow()
@@ -32,7 +32,7 @@ function currentPageTarget(win) {
   }
 }
 
-// hostWin：对话框挂在哪个窗口上。从屏蔽管理里点就挂过去，
+// hostWin：对话框挂在哪个窗口上。从设置窗口里点就挂过去，
 // 否则弹在用户没在看的那个窗口上，像是点错了地方。
 function blockCurrentPage(hostWin) {
   const site = windows.activeSiteWindow()
@@ -130,7 +130,7 @@ function toolbarTemplate(win) {
 
   // —— 第三段：去别处 ——
   items.push({ type: 'separator' })
-  items.push({ label: '屏蔽管理…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() })
+  items.push({ label: '设置…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() })
 
   const accounts = snap.accounts || []
   if (accounts.length) {
@@ -193,7 +193,7 @@ function pageContextMenu(win, params) {
     items.push({ type: 'separator' })
   }
   items.push(
-    { label: '打开屏蔽管理', click: () => manage.openManageWindow() },
+    { label: '打开设置', click: () => manage.openManageWindow() },
     { label: '临时显示被屏蔽内容', type: 'checkbox', checked: !!store.snapshot().reveal.all, click: toggleRevealAll },
     { type: 'separator' },
     { label: '在浏览器中打开', enabled: !!params.pageURL, click: () => shell.openExternal(params.pageURL) }
@@ -211,7 +211,7 @@ function installAppMenu() {
       label: '文件',
       submenu: [
         { label: '新建窗口（默认账号）', accelerator: 'CmdOrCtrl+Shift+W', click: () => windows.createSiteWindow({}) },
-        { label: '屏蔽管理…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() },
+        { label: '设置…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() },
         { type: 'separator' },
         { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { require('electron').app.quit() } }
       ]
@@ -227,7 +227,7 @@ function installAppMenu() {
           click: toggleRevealAll
         },
         { type: 'separator' },
-        { label: '屏蔽管理…', click: () => manage.openManageWindow() }
+        { label: '设置…', click: () => manage.openManageWindow() }
       ]
     },
     {

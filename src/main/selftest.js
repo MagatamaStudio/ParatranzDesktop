@@ -281,7 +281,7 @@ async function run() {
     return { projects: snap.blocklist.projects.length, users: snap.blocklist.users.length }
   })
 
-  await step('屏蔽管理窗口能渲染并操作名单', async () => {
+  await step('设置窗口能渲染并操作名单', async () => {
     const manage = require('./manage')
     const mw = manage.openManageWindow()
     const errs = []

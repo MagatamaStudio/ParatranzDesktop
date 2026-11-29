@@ -112,7 +112,7 @@ function buildMenu() {
   const u = (snap.settings && snap.settings.unsloth) || { enabled: false }
   const template = [
     { label: '显示 Paratranz 窗口', click: focusMain },
-    { label: '屏蔽管理…', click: () => manage.openManageWindow() },
+    { label: '设置…', click: () => manage.openManageWindow() },
     {
       label: '临时显示被屏蔽内容',
       type: 'checkbox',
@@ -183,7 +183,7 @@ function hintHidden() {
   try {
     tray.displayBalloon({
       title: '已最小化到托盘',
-      content: '窗口收进了右下角托盘（可能被折叠进溢出区，点那个小箭头能看到）。再次运行本程序也会把窗口唤回来。想让它关窗就真退出，在「屏蔽管理」里取消勾选「关闭主窗口时留在托盘」。',
+      content: '窗口收进了右下角托盘（可能被折叠进溢出区，点那个小箭头能看到）。再次运行本程序也会把窗口唤回来。想让它关窗就真退出，在「设置」里取消勾选「关闭主窗口时留在托盘」。',
       iconType: 'info',
       duration: 8000
     })

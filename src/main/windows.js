@@ -206,7 +206,7 @@ function liveSiteWindows() {
   return out
 }
 
-// 用户说的「当前页面」是哪个窗口：站点窗口自己有焦点时就是它；焦点在屏蔽管理这类
+// 用户说的「当前页面」是哪个窗口：站点窗口自己有焦点时就是它；焦点在设置这类
 // 辅助窗口上时，用最近聚焦过的那个账号的窗口；都不行才退回第一个站点窗口。
 function activeSiteWindow() {
   const focused = BrowserWindow.getFocusedWindow()

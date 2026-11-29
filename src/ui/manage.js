@@ -232,11 +232,62 @@ function renderLoginAccounts() {
   })
 }
 
+// 左侧分节导航：点一下滚到对应小节，滚动时高亮当前所在的节。
+// 窗口里现在有 8 节，光靠滚太长，也容易找不到东西。
+function wireSectionNav() {
+  const links = Array.prototype.slice.call(document.querySelectorAll('.side a[data-sec]'))
+  if (!links.length) return
+  const pairs = []
+  for (const a of links) {
+    const el = $(a.dataset.sec)
+    if (el) pairs.push({ a: a, el: el })
+  }
+  if (!pairs.length) return
+
+  const setActive = (id) => {
+    for (const p of pairs) p.a.classList.toggle('active', p.a.dataset.sec === id)
+  }
+
+  for (const p of pairs) {
+    p.a.addEventListener('click', (e) => {
+      e.preventDefault()
+      p.a.blur()
+      p.el.scrollIntoView({ block: 'start' })
+      setActive(p.a.dataset.sec)
+    })
+  }
+
+  // 高亮跟着滚动走：取「已经滚过顶部线」的最后一节
+  const onScroll = () => {
+    let current = pairs[0].a.dataset.sec
+    for (const p of pairs) {
+      if (p.el.getBoundingClientRect().top <= 60) current = p.a.dataset.sec
+    }
+    setActive(current)
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+}
+
 function wire() {
   // Android 的 bridge 没有本机模型这条通道（桌面端才有），把这一节藏起来，
   // 否则点一下就是 TypeError。
   const hasLocalModel = typeof api.unslothSave === 'function'
-  if (!hasLocalModel && $('unslothSection')) $('unslothSection').style.display = 'none'
+  if (!hasLocalModel) {
+    if ($('unslothSection')) $('unslothSection').style.display = 'none'
+    if ($('navUnsloth')) $('navUnsloth').style.display = 'none'
+  }
+  // 手机上的 bridge 没有这条通道，藏起来别让人点了没反应
+  const wikiLink = $('openWiki')
+  if (wikiLink && typeof api.openWiki === 'function') {
+    wikiLink.addEventListener('click', (e) => {
+      e.preventDefault()
+      api.openWiki()
+    })
+  } else if (wikiLink) {
+    wikiLink.style.display = 'none'
+  }
+  wireSectionNav()
   $('blockCurrent').addEventListener('click', () => api.blockCurrent().then(apply).then(renderTarget))
   // 他是先在站点窗口翻到那一页、再切回这个窗口的，所以聚焦时重新读一次当前页面
   window.addEventListener('focus', renderTarget)

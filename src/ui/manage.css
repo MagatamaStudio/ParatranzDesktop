@@ -1,16 +1,57 @@
 body {
   margin: 0;
-  padding: 18px 22px 70px;
   background: #1b1b1b;
   color: #e6e6e6;
   font: 14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+/* ---------------- 左侧分节导航 ----------------
+   窗口里现在有 8 节，光滚太长了。左边这一列固定在原位，
+   点一下滚到对应小节，滚动时高亮当前所在的那一节。 */
+.side {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 176px;
+  box-sizing: border-box;
+  padding: 16px 8px 70px;
+  overflow-y: auto;
+  background: #171717;
+  border-right: 1px solid #2c2c2c;
+}
+
+.side-group { margin-bottom: 14px; }
+
+.side-title {
+  padding: 0 10px 4px;
+  color: #6f6f6f;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.side a {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 4px;
+  color: #b6b6b6;
+  text-decoration: none;
+  font-size: 13px;
+}
+
+.side a:hover { background: #232323; color: #e6e6e6; }
+.side a.active { background: #24313f; color: #cfe4ff; }
+
+main {
+  margin-left: 176px;
+  padding: 18px 22px 70px;
 }
 
 header { display: flex; align-items: baseline; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; }
 h1 { font-size: 19px; margin: 0; }
 h2 { font-size: 15px; margin: 22px 0 8px; color: #b9d9ff; }
 
-section { border-top: 1px solid #333; padding-top: 6px; }
+section { border-top: 1px solid #333; padding-top: 6px; scroll-margin-top: 12px; }
 
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #2c2c2c; vertical-align: middle; }
@@ -42,7 +83,7 @@ button:disabled:hover { background: #2a2a2a; }
 button.ghost { background: #333; }
 button.ghost:hover { background: #444; }
 
-.add-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; }
+.add-row { display: flex; gap: 8px; margin-bottom: 8px; align-items: center; flex-wrap: wrap; }
 .hint, .empty { color: #8a8a8a; font-size: 12px; }
 .empty { margin: 6px 0; }
 .hidden { display: none; }
@@ -57,7 +98,7 @@ ul#accountList li input { width: 160px; }
 
 footer {
   position: fixed;
-  left: 0; right: 0; bottom: 0;
+  left: 176px; right: 0; bottom: 0;
   display: flex; gap: 10px; align-items: center;
   padding: 10px 22px;
   background: #222;
@@ -67,3 +108,28 @@ footer {
 #status.err { color: #ff8a8a; }
 
 a { color: #8ec7ff; }
+code { background: #262626; padding: 1px 5px; border-radius: 3px; font-size: 12px; }
+
+/* ---------------- 窄屏 ----------------
+   手机（Android 版也复用这个页面）上竖屏放不下左侧栏，
+   折成顶部一条可横向滚动的分段条。 */
+@media (max-width: 720px) {
+  .side {
+    position: static;
+    width: auto;
+    display: flex;
+    gap: 4px;
+    padding: 8px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-right: 0;
+    border-bottom: 1px solid #2c2c2c;
+    white-space: nowrap;
+  }
+  .side-group { display: flex; gap: 4px; align-items: center; margin-bottom: 0; }
+  .side-title { display: none; }
+  .side a { padding: 4px 9px; }
+  main { margin-left: 0; padding: 12px 14px 70px; }
+  footer { left: 0; padding: 10px 14px; }
+  input[type=text] { width: 150px; }
+}

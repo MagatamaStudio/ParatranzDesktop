@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('ptManage', {
   // 表单 → 补丁的换算放在这儿：渲染进程 require 不到 shared，而这段逻辑
   // 一旦在页面里手写就容易被「铺一层旧快照」带偏（0.2.4 的勾选框弹回去就是这么来的）。
   unslothSave: (form, extra) => call('unsloth:save', shared.buildSavePatch(form, extra)),
+  openWiki: () => call('app:open-wiki'),
   onChanged: (fn) => {
     ipcRenderer.on('manage:changed', (e, snap) => fn(snap))
   }

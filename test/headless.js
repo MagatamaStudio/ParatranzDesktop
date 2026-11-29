@@ -243,6 +243,24 @@ try {
   check('shield preload 回传 pt-localmodel-response', shield.includes('pt-localmodel-response'))
   // 本机模型只做一次请求一次响应，没有流式分流那条通道了
   check('shield preload 不再有 chunk 分流', !shield.includes('pt-localmodel-chunk'))
+
+  // ---------------- 左侧分节导航 ----------------
+  // 窗口从「屏蔽管理」改叫「设置」之后装了 8 节，靠左边这一列跳转。
+  // 导航指向的 id 必须真的存在，否则点了没反应（静默失效，最难发现）。
+  check('manage.html 标题改成了设置', /<title>设置<\/title>/.test(html))
+  check('manage.html 有一级标题设置', /<h1>设置<\/h1>/.test(html))
+  check('manage.html 有左侧导航', html.includes('class="side"'))
+  const navTargets = []
+  for (const m of html.matchAll(/data-sec="([A-Za-z]+)"/g)) navTargets.push(m[1])
+  check('导航至少 7 个分节', navTargets.length >= 7, navTargets)
+  for (const t of navTargets) check('导航指向的 #' + t + ' 存在', html.includes('id="' + t + '"'))
+  // 每一节都要能挂上导航（除了头部那种不是小节的东西）
+  const sectionIds = []
+  for (const m of html.matchAll(/<section id="([A-Za-z]+)"/g)) sectionIds.push(m[1])
+  check('每一节都出现在导航里', sectionIds.every((id) => navTargets.indexOf(id) >= 0),
+    sectionIds.filter((id) => navTargets.indexOf(id) < 0))
+  check('manage.js 有 scrollIntoView 实现跳转', js.includes('scrollIntoView'))
+  check('manage.js 有滚动高亮', js.includes("addEventListener('scroll'"))
 } catch (e) {
   check('管理页与 preload 检查', false, String(e && e.message ? e.message : e))
 }

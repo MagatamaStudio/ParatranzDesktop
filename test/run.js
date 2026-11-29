@@ -133,7 +133,7 @@ check('foreign url ignored', P.parseSiteUrl('https://evil.test/projects/10709'),
 check('foreign url cannot hard block', P.urlTargetsBlockedProject(rules({ projects: [{ id: 10709 }] }), 'https://evil.test/projects/10709'), 0)
 check('static subdomain is not site routing', P.parseSiteUrl('https://static.paratranz.cn/media/x.png').foreign, false)
 
-// 10b. 「当前页面是什么可屏蔽对象」：菜单、页面右下角按钮、屏蔽管理按钮共用
+// 10b. 「当前页面是什么可屏蔽对象」：菜单、页面右下角按钮、设置窗口的按钮共用
 check('项目页认出项目', P.targetOfUrl('https://paratranz.cn/projects/20374/terms'), { kind: 'project', id: 20374 })
 check('用户页认出用户', P.targetOfUrl('https://paratranz.cn/users/42'), { kind: 'user', id: 42 })
 check('列表页没有可屏蔽对象', P.targetOfUrl('https://paratranz.cn/projects'), null)
