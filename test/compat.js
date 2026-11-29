@@ -136,6 +136,35 @@ ok('压短：带标签', /#TA/.test(compact), compact)
 ok('压短：要求只输出译文', /only the translation/i.test(compact), compact)
 check('压短：没有目标语言就不压', shared.buildCompatSystem(SITE_SYS, '', ['#TA']), '')
 
+// ---------------- 术语表必须活下来 ----------------
+// 站点会往 system 里塞术语表（ParaTranz 有术语功能）。压缩如果整段替换，
+// 术语就被吃了，模型只能自己猜译名 —— 看起来像「记不住提示词」。
+const SYS_WITH_GLOSSARY = SITE_SYS + `
+
+The following are terms, translate them exactly as given:
+\`\`\`
+アルドラ -> 阿尔德拉
+レシピ -> 配方
+\`\`\``
+
+const withG = shared.buildCompatSystem(SYS_WITH_GLOSSARY, 'zh-cn', ['#TA'])
+ok('术语表：源词保留', /アルドラ/.test(withG), withG)
+ok('术语表：译词保留', /阿尔德拉/.test(withG), withG)
+ok('术语表：第二条也保留', /レシピ/.test(withG) && /配方/.test(withG), withG)
+ok('术语表：代码块围栏还在', /```/.test(withG), withG)
+ok('术语表：样板话术仍被清掉', !/expert translator|for reference only|Accuracy/.test(withG), withG)
+ok('术语表：标签块整块不算正文（没有残留 "#TA" 数组）', !/"#TA"/.test(withG), withG)
+
+// 只删已知样板，认不出来的内容一律保留 —— 宁可留长，不能吃数据
+const unknown = 'Custom instruction the site might add later: use 敬体.'
+ok('未知内容保留', /use 敬体/.test(shared.stripKnownNoise(unknown)), shared.stripKnownNoise(unknown))
+check('纯噪声会被清空', shared.stripKnownNoise('You are an expert translator.\n\nTarget Language: ja'), '')
+check('空字符串不炸', shared.stripKnownNoise(''), '')
+check('undefined 不炸', shared.stripKnownNoise(undefined), '')
+
+// 没有术语表的普通提示词，压完不能变长太多
+ok('无术语表时仍然很短', compact.length < 300, compact.length)
+
 // ---------------- applyCompat 主流程 ----------------
 const rawBody = body(SITE_SYS, USER_TEXT)
 
@@ -202,9 +231,16 @@ const already = JSON.stringify({
 })
 const again = shared.applyCompat(already, { compat: true })
 const againJson = JSON.parse(again.body)
-check('已压短过的再跑一次：penalty 仍是 1.3', againJson.repetition_penalty, 1.3)
-ok('已压短过的再跑一次：幂等（系统提示词已短，不再叠加说明）',
-  againJson.messages[0].content.length < 200, againJson.messages[0].content)
+  check('已压短过的再跑一次：penalty 仍是 1.3', againJson.repetition_penalty, 1.3)
+  // 幂等要真验证：把压短的结果再喂回去，两次输出必须一模一样。
+  // 原来写的是「长度 < 200」，文案一调就失灵，等于没测。
+  const twice = shared.applyCompat(again.body, { compat: true })
+  check('压短结果再压一次：字节不变', twice.body, again.body)
+  const twiceJson = JSON.parse(twice.body)
+  check('压短结果再压一次：system 不增长',
+    twiceJson.messages[0].content.length, againJson.messages[0].content.length)
+  check('压短结果再压一次：没追加兜底说明',
+    /IMPORTANT: keep every tag/i.test(twiceJson.messages[0].content), false)
 
 // 其它语言也能压
 const jaBody = body('Target Language: ja\n\n' + 'x'.repeat(300), 'こんにちは')

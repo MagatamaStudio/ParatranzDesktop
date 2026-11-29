@@ -178,6 +178,11 @@ function extractTargetLang(text) {
   m = s.match(/(?:翻译|译)(?:成|为|到)\s*([^\s，。,;；\n]{1,12})/)
   if (m) return m[1].trim()
 
+  // 先认「into Japanese (ja)」这种带代码的写法，取括号里的 ja。
+  // 放在下面那条通用规则前面，是为了让压短的结果再压一次时能还原出同一个语言代码。
+  m = s.match(/\binto\s+[A-Za-z][A-Za-z ]{1,24}\(\s*([A-Za-z][A-Za-z-]{1,10})\s*\)/i)
+  if (m) return m[1]
+
   m = s.match(/\btranslat\w*\b[^.\n]{0,60}?\binto\s+([A-Za-z][A-Za-z ]{2,24})/i)
   if (m) return m[1].trim()
 
@@ -213,8 +218,87 @@ function extractTags(text) {
   return out
 }
 
+// 站点那段样板话术。压短时按行删掉这些，其余一律保留 ——
+// 站点会往 system 里塞术语表（ParaTranz 有术语功能），那种东西一旦被删，
+// 模型就只能自己猜译名，看起来像「记不住提示词」。
+const NOISE_LINE = [
+  /^You are an expert translator\b/i,
+  /^Target Language\s*[:：]/i,
+  /^Output the translated text\b/i,
+  // 我们自己生成的那句头。没有它会破坏幂等：压短的结果再压一次，
+  // 旧头会被当成「站点塞进来的内容」保留下来，提示词直接翻倍。
+  /^Translate the user text into\b/i,
+  /^Instructions\s*:\s*$/i,
+  /^\s*-\s*(Accuracy|Context|Tone|Grammar|Readability)\s*:/i,
+  /^\s*-\s*Keep Tags\s*:/i,
+  /^\s*-\s*Keep or remove the spaces\b/i,
+  /^The text is from the file\b/i,
+  /^The text's key is\b/i,
+  /^The following are tags\b/i
+]
+
+/**
+ * 把站点那段提示词里已知的样板话术删掉，留下其余内容（术语表之类）。
+ * 只按行删，不猜内容；认不出来的行原样保留。
+ */
+function stripKnownNoise(text) {
+  const lines = String(text || '').split(/\r?\n/)
+  const kept = []
+  let inFence = false
+  // 标签块是一个 ``` 围起来的数组，要整块跳过。三个阶段：
+  // 0 = 没在跳；1 = 刚看到标题、等着开栅栏；2 = 栅栏里，等到闭合为止。
+  // 之前只在开栅栏时清一次标志，导致块内内容全被当成正文留下。
+  let tagPhase = 0
+
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, '')
+    const trimmed = line.trim()
+
+    if (tagPhase === 2) {
+      if (trimmed.startsWith('```')) tagPhase = 0
+      continue
+    }
+    if (tagPhase === 1) {
+      if (trimmed.startsWith('```')) { tagPhase = 2; continue }
+      // 没有栅栏，那这个标签块就一行，到此为止
+      tagPhase = 0
+      continue
+    }
+    if (/^The following are tags\b/i.test(trimmed)) {
+      tagPhase = 1
+      continue
+    }
+
+    // 术语表之类的代码块要原样留着，块内的行不做噪声匹配
+    if (/^```/.test(trimmed)) {
+      inFence = !inFence
+      kept.push(line)
+      continue
+    }
+    if (inFence) {
+      kept.push(line)
+      continue
+    }
+
+    let noise = false
+    for (const re of NOISE_LINE) {
+      if (re.test(trimmed)) { noise = true; break }
+    }
+    if (noise) continue
+    kept.push(line)
+  }
+
+  return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+}
+
+// 「」这类源文标点要原样留着，别自作主张换成中文引号
+const PUNCT_RULE = ' Keep source punctuation such as 「」 as-is.'
+
 /**
  * 生成压短后的 system 提示词。目标语言认不出时返回 ''（表示不要压）。
+ *
+ * 注意第二段：站点塞进来的其它内容（术语表最要紧）会原样接在后面，
+ * 不能整段丢掉 —— 那等于把站点的术语表吃了。
  */
 function buildCompatSystem(original, targetCode, tags) {
   const code = String(targetCode || '').trim()
@@ -222,11 +306,13 @@ function buildCompatSystem(original, targetCode, tags) {
   const name = langLabel(code)
   const lang = name && name !== code ? name + ' (' + code + ')' : code
   const tagLine = tags && tags.length
-    ? 'The text contains tags such as ' + tags.slice(0, 4).join(', ') +
-      '. Keep each tag exactly as written and in the same position.'
-    : 'Keep any tags in the text exactly as written and in the same position.'
-  return 'Translate the user text into ' + lang + '. ' + tagLine +
-    ' Output only the translation: no explanation, no quotes, never repeat the source.'
+    ? ' The text contains tags such as ' + tags.slice(0, 4).join(', ') +
+      '; keep each tag exactly as written and in the same position.'
+    : ' Keep any tags in the text exactly as written and in the same position.'
+  const head = 'Translate the user text into ' + lang + '.' + tagLine + PUNCT_RULE +
+    ' Output only the translation: no explanation, never repeat the source.'
+  const rest = stripKnownNoise(original)
+  return rest ? head + '\n\n' + rest : head
 }
 
 // 认不出目标语言、但确实需要修时的兜底：保留原 system，只在末尾补一句。
@@ -302,6 +388,7 @@ module.exports = {
   isLoopbackHost,
   extractTargetLang,
   extractTags,
+  stripKnownNoise,
   buildCompatSystem,
   applyCompat,
   langLabel
