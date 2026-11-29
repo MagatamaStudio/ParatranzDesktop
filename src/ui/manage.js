@@ -245,6 +245,28 @@ function previewOne(pattern) {
     .catch((e) => renderPreview({ error: String(e && e.message ? e.message : e) }))
 }
 
+// 保存本机模型设置。只把表单里的值发出去，不带旧快照 —— 换算在 preload 里做
+// （shared.buildSavePatch）。0.2.4 的 bug 就是在这儿把旧快照铺在了新值后面，
+// 勾选框立刻弹回去。
+//
+// 这个函数必须待在模块作用域：wireRules() / saveRules() 在模块作用域引用它，
+// 之前写在 wire() 里面，点「新增规则」就是 "saveUnsloth is not defined"，
+// 界面上表现为按钮完全没反应。
+function saveUnsloth(patch) {
+  const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
+  return api.unslothSave({
+    enabled: $('unslothOn').checked,
+    compat: $('unslothCompat') ? $('unslothCompat').checked : false,
+    resolveNames: $('unslothResolveNames') ? $('unslothResolveNames').checked : false,
+    port: portText
+  }, patch || {}).then((next) => {
+    if (next) { snap = next; apply() }
+    status('本机模型设置已保存')
+    return next
+  })
+}
+
+
 function wireRules() {
   if ($('ruleAdd')) {
     $('ruleAdd').addEventListener('click', () => {
@@ -486,22 +508,6 @@ function wire() {
   })
   $('dumpShapes').addEventListener('change', (e) => api.setSettings({ dumpShapes: e.target.checked }))
 
-  // ---------- 本机模型（https → http 转发 + 复读修正）----------
-  // 只把表单里的值发出去，不带旧快照 —— 换算在 preload 里做（shared.buildSavePatch）。
-  // 0.2.4 的 bug 就是在这儿把旧快照铺在了新值后面，勾选框立刻弹回去。
-  const saveUnsloth = (patch) => {
-    const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
-    return api.unslothSave({
-      enabled: $('unslothOn').checked,
-      compat: $('unslothCompat') ? $('unslothCompat').checked : false,
-      resolveNames: $('unslothResolveNames') ? $('unslothResolveNames').checked : false,
-      port: portText
-    }, patch || {}).then((next) => {
-      if (next) { snap = next; apply() }
-      status('本机模型设置已保存')
-      return next
-    })
-  }
   if (hasLocalModel) {
     $('unslothOn').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))

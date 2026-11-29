@@ -124,10 +124,19 @@ check('不认识的语言原样返回', shared.langLabel('xx-yy'), 'xx-yy')
 
 // ---------------- 标签识别 ----------------
 check('从站点的块里认出标签', shared.extractTags(SITE_SYS), ['#TA'])
-check('多个标签', shared.extractTags('tags:\n```\n[ "#A", "#B" ]\n```'), ['#A', '#B'])
-check('重复标签去重', shared.extractTags('"#X" and "#X"'), ['#X'])
+check('多个标签', shared.extractTags('The following are tags:\n```\n[ \"#A\", \"#B\" ]\n```'), ['#A', '#B'])
+check('重复标签去重', shared.extractTags('The following are tags:\n```\n[ \"#X\", \"#X\" ]\n```'), ['#X'])
 check('没有标签返回空', shared.extractTags('凭这个提示词里没有标签'), [])
 
+// 非 # 开头的标签也必须认出来 —— 漏掉的话模型不知道 %K%P 要保留，
+// 会把它瞎改成别的字符（实测就出现过 %K%P 被换成「）
+check('认出 %K%P 形态的标签', shared.extractTags('The following are tags:\n```\n[ \"%K%P\" ]\n```'), ['%K%P'])
+check('认出 {user} 形态的标签', shared.extractTags('The following are tags:\n```\n[ \"{user}\" ]\n```'), ['{user}'])
+check('多个混合标签', shared.extractTags('The following are tags:\n```\n[ \"%K%P\", \"{user}\" ]\n```'), ['%K%P', '{user}'])
+check('没声明标签就返回空', shared.extractTags('The text is from the file \"a.txt\".'), [])
+// 压短时要把认出来的标签写进提示词，否则等于没认
+const withTag = shared.buildCompatSystem('The following are tags:\n```\n[ \"%K%P\" ]\n```\nTarget Language: zh-cn', 'zh-cn', shared.extractTags('The following are tags:\n```\n[ \"%K%P\" ]\n```'))
+ok('压短后提示词里点名了 %K%P', withTag.indexOf('%K%P') >= 0, withTag)
 // ---------------- 压短后的提示词 ----------------
 const compact = shared.buildCompatSystem(SITE_SYS, 'zh-cn', ['#TA'])
 ok('压短：远短于原文', compact.length < 300, compact.length)

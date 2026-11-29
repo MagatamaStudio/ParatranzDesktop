@@ -209,18 +209,32 @@ function extractTags(text) {
     seen[k] = true
     out.push(k)
   }
-  // 带引号的标签，形如 "#TA"
-  const quoted = s.match(/"#[^"]{1,40}"/g)
-  if (quoted) for (const q of quoted) push(q.slice(1, -1))
-  // 没加引号的裸标签，只在明确提到 tags 的段落里找，免得误吃正文
-  if (!out.length) {
-    const idx = s.toLowerCase().indexOf('tag')
-    if (idx >= 0) {
-      const tail = s.slice(idx)
-      const bare = tail.match(/(?:^|[\s[,\n])#[A-Za-z0-9_]{1,20}/g)
-      if (bare) for (const b of bare) push(b.trim().replace(/^[,\s[]+/, ''))
-    }
+
+  // 只在「The following are tags」那一块里找 —— 整篇找会把文件名、词条 key
+  // 这些同样带引号的东西也当成标签。
+  // 注意不能只认 # 开头的：项目可能用 %K%P、{user}、@name@ 这种形态，
+  // 漏掉它们的话模型不知道要保留，就会把 %K%P 瞎改成别的字符。
+  const at = s.search(/The following are tags/i)
+  // 没声明标签就返回空 —— 宁可不列，也不能把文件名当标签塞进提示词
+  if (at < 0) return []
+
+  const fence = s.indexOf('```', at)
+  let region = s.slice(at)
+  if (fence >= 0) {
+    const end = s.indexOf('```', fence + 3)
+    region = end > fence ? s.slice(fence + 3, end) : s.slice(fence + 3)
   }
+
+  for (const m of region.matchAll(/"([^"]{1,60})"/g)) push(m[1])
+  for (const m of region.matchAll(/'([^']{1,60})'/g)) push(m[1])
+
+  // 没加引号的写法兜底：%K%P 这类控制码、{user} 这类占位符、#tag
+  if (!out.length) {
+    for (const m of region.matchAll(/%[A-Za-z]{1,4}%[A-Za-z]{1,4}/g)) push(m[0])
+    for (const m of region.matchAll(/\{\w{1,30}\}/g)) push(m[0])
+    for (const m of region.matchAll(/#[A-Za-z0-9_]{1,20}/g)) push(m[0])
+  }
+
   return out
 }
 
