@@ -150,6 +150,18 @@ if (store) {
     store.updateSettings({ unsloth: { enabled: true, base: 'http://x', apiKey: 'k', forceModel: 'm' } })
     const snap4 = store.snapshot()
     check('store: 旧字段被丢弃', JSON.stringify(Object.keys(snap4.settings.unsloth)), '["enabled","compat","port"]')
+
+    // 回归：勾上「复读修正」→ 保存 → 勾选框得留住。
+    // 这条链路是 表单 → buildSavePatch → store.updateSettings，跟界面上点一下等价。
+    const sharedCfg = loaded['src/shared/unsloth']
+    store.updateSettings({ unsloth: { enabled: true, compat: false } })
+    const patchOn = sharedCfg.buildSavePatch({ enabled: true, compat: true, port: '8888' })
+    store.updateSettings({ unsloth: patchOn })
+    check('勾上复读修正后确实存进去了', store.snapshot().settings.unsloth.compat === true, store.snapshot().settings.unsloth.compat)
+    check('勾上复读修正不影响本机模型开关', store.snapshot().settings.unsloth.enabled === true)
+
+    store.updateSettings({ unsloth: sharedCfg.buildSavePatch({ enabled: true, compat: false }) })
+    check('再点一下能取消', store.snapshot().settings.unsloth.compat === false, store.snapshot().settings.unsloth.compat)
   } catch (e) {
     check('store 读写', false, String(e && e.message ? e.message : e))
   }
@@ -220,6 +232,11 @@ try {
   const preload = fs.readFileSync(path.join(root, 'src/preload/manage.js'), 'utf8')
   check('manage preload 暴露了 unslothProbe', preload.includes('unslothProbe'))
   check('manage preload 暴露了 unslothSave', preload.includes('unslothSave'))
+  // 0.2.4 的勾选框弹回去：页面把旧设置铺在新值后面。换算挪到 preload 了，
+  // 这里盯住「页面不再自己拼补丁」和「preload 走的是 buildSavePatch」。
+  check('本机模型换算在 preload 里做', preload.includes('buildSavePatch'))
+  check('设置页不再自己拼补丁', !/saveUnsloth[\s\S]{0,400}Object\.assign/.test(js))
+  check('设置页不再把旧设置铺进补丁', !/settings\.unsloth\)\s*\|\|\s*\{\}\)[\s\S]{0,200}Object\.assign/.test(js))
 
   const shield = fs.readFileSync(path.join(root, 'src/preload/shield.js'), 'utf8')
   check('shield preload 转发 pt-localmodel-request', shield.includes('pt-localmodel-request'))

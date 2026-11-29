@@ -88,7 +88,7 @@
     <p class="empty" id="pluginEmpty">插件文件夹里还没有文件。</p>
   </section>
 
-  <section>
+  <section id="unslothSection">
     <h2>本机模型</h2>
     <p class="hint">网站的「自定义模型」只收 http/https 的 Base URL，而 https 页面上访问 127.0.0.1 会被浏览器拦（填 http 是混合内容，填 https 是 TLS 握手失败）。打开这一项，发往本机带端口的请求会改由客户端用 http 转发，能直接连上本机的模型服务。</p>
     <p class="hint">模型名、API Key、Base URL 都在 <b>网站自己的设置 → 自定义模型</b> 里填，这里不碰。本项只负责把请求送出去。</p>

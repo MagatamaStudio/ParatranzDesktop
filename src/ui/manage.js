@@ -108,6 +108,8 @@ function renderAccounts() {
 }
 
 function renderUnsloth() {
+  // Android 上没有这一节，元素不存在
+  if (!$('unslothOn')) return
   const u = (snap && snap.settings && snap.settings.unsloth) || {}
   $('unslothOn').checked = u.enabled === true
   if ($('unslothCompat')) $('unslothCompat').checked = u.compat === true
@@ -231,6 +233,10 @@ function renderLoginAccounts() {
 }
 
 function wire() {
+  // Android 的 bridge 没有本机模型这条通道（桌面端才有），把这一节藏起来，
+  // 否则点一下就是 TypeError。
+  const hasLocalModel = typeof api.unslothSave === 'function'
+  if (!hasLocalModel && $('unslothSection')) $('unslothSection').style.display = 'none'
   $('blockCurrent').addEventListener('click', () => api.blockCurrent().then(apply).then(renderTarget))
   // 他是先在站点窗口翻到那一页、再切回这个窗口的，所以聚焦时重新读一次当前页面
   window.addEventListener('focus', renderTarget)
@@ -275,23 +281,26 @@ function wire() {
   $('dumpShapes').addEventListener('change', (e) => api.setSettings({ dumpShapes: e.target.checked }))
 
   // ---------- 本机模型（https → http 转发 + 复读修正）----------
+  // 只把表单里的值发出去，不带旧快照 —— 换算在 preload 里做（shared.buildSavePatch）。
+  // 0.2.4 的 bug 就是在这儿把旧快照铺在了新值后面，勾选框立刻弹回去。
   const saveUnsloth = (patch) => {
-    const u = (snap && snap.settings && snap.settings.unsloth) || {}
     const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
-    const port = Number(portText)
-    return api.unslothSave(Object.assign({
+    return api.unslothSave({
       enabled: $('unslothOn').checked,
-      compat: $('unslothCompat') ? $('unslothCompat').checked : false
-    }, u, port > 0 ? { port: Math.floor(port) } : {}, patch || {})).then((next) => {
+      compat: $('unslothCompat') ? $('unslothCompat').checked : false,
+      port: portText
+    }, patch || {}).then((next) => {
       if (next) { snap = next; apply() }
       status('本机模型设置已保存')
       return next
     })
   }
-  $('unslothOn').addEventListener('change', () => saveUnsloth({}))
-  if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))
-  if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
-  $('unslothProbe').addEventListener('click', () => {
+  if (hasLocalModel) {
+    $('unslothOn').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
+  }
+  if (hasLocalModel) $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')
     const out = $('unslothState')
     const portText = ($('unslothPort') && $('unslothPort').value || '').trim()

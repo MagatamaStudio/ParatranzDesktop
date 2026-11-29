@@ -22,6 +22,27 @@ function normalizeConfig(patch) {
   }
 }
 
+/**
+ * 把设置页表单拼成要发给主进程的补丁。
+ *
+ * 这里**绝不能**把「当前已存的设置」铺进来：主进程 store.updateSettings 已经会用
+ * 旧值兜底，页面再铺一遍只会把用户刚勾上的值盖回去 —— 0.2.4 就是这个 bug，
+ * 勾上「复读修正」提示保存成功，但勾选框立刻弹回去，重开窗口也还是没勾上。
+ * 所以入参只有表单，没有 current。
+ */
+function buildSavePatch(form, extra) {
+  const f = form && typeof form === 'object' ? form : {}
+  const out = {
+    enabled: f.enabled === true,
+    compat: f.compat === true
+  }
+  const port = Number(f.port)
+  if (Number.isFinite(port) && port > 0 && port < 65536) out.port = Math.floor(port)
+  const more = extra && typeof extra === 'object' ? extra : {}
+  for (const k of Object.keys(more)) out[k] = more[k]
+  return out
+}
+
 function parseUrl(raw) {
   try {
     return new URL(String(raw))
@@ -275,6 +296,7 @@ module.exports = {
   DEFAULTS,
   REPETITION_PENALTY,
   normalizeConfig,
+  buildSavePatch,
   rewriteTarget,
   cleanHeaders,
   isLoopbackHost,

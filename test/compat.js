@@ -79,6 +79,29 @@ check('配置：compat 能开', shared.normalizeConfig({ compat: true }).compat,
 check('配置：compat 只要严格 true', shared.normalizeConfig({ compat: 1 }).compat, false)
 check('配置：字段齐全', Object.keys(shared.normalizeConfig({})), ['enabled', 'compat'])
 
+// ---------------- 表单 → 补丁 ----------------
+// 0.2.4 的 bug：页面把「已存设置」铺在新值后面，勾上复读修正再保存，
+// 新值被旧值盖回去，勾选框立刻弹回来。所以这个函数只接受表单，不接受 current。
+check('补丁：勾上就是 true', shared.buildSavePatch({ enabled: true, compat: true }),
+  { enabled: true, compat: true })
+check('补丁：取消就是 false', shared.buildSavePatch({ enabled: false, compat: false }),
+  { enabled: false, compat: false })
+check('补丁：只勾复读修正', shared.buildSavePatch({ enabled: false, compat: true, port: '' }),
+  { enabled: false, compat: true })
+check('补丁：端口写进去', shared.buildSavePatch({ enabled: true, compat: true, port: '11434' }),
+  { enabled: true, compat: true, port: 11434 })
+check('补丁：端口留空就不带 port', Object.keys(shared.buildSavePatch({ enabled: true, compat: true, port: '' })),
+  ['enabled', 'compat'])
+check('补丁：端口不合法就丢掉', Object.keys(shared.buildSavePatch({ enabled: true, port: '99999' })), ['enabled', 'compat'])
+check('补丁：端口取整', shared.buildSavePatch({ port: '8888.7' }).port, 8888)
+check('补丁：非布尔按 false 处理', shared.buildSavePatch({ enabled: 1, compat: 'yes' }),
+  { enabled: false, compat: false })
+check('补丁：空表单', shared.buildSavePatch({}), { enabled: false, compat: false })
+check('补丁：undefined 不炸', shared.buildSavePatch(), { enabled: false, compat: false })
+check('补丁：extra 能覆盖', shared.buildSavePatch({ compat: true }, { compat: false }), { enabled: false, compat: false })
+
+// 关键回归：函数签名里不该有「当前设置」这个入口，否则老 bug 会以另一种写法回来
+check('补丁：入参只有两位', shared.buildSavePatch.length, 2)
 // ---------------- 目标语言识别 ----------------
 const langCases = [
   ['Target Language: zh-cn', 'zh-cn'],
