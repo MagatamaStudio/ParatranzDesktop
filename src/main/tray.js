@@ -33,21 +33,26 @@ function trayIcon() {
   return bitmapIcon()
 }
 
+// 找不到 ico 时的兜底：画一个 16px 的双气泡，形状跟 build/icon.ico 一致
+// （只是缩到 16px 后细节全塌成两块）。仍然是灰阶、红蓝通道同值 ——
+// BGRA / RGBA 的字节序在不同机器上不一致，带色会画歪。
 function bitmapIcon() {
   const size = 16
   const buf = Buffer.alloc(size * size * 4)
-  const c = (size - 1) / 2
+  // 左气泡（暗一点，原文）占 x2..8 / y3..8；右气泡（最亮，译文）压在上层 x7..13 / y8..12
+  const inBox = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const d = Math.hypot(x - c, y - c)
+      let v = 0
+      if (inBox(x, y, 2, 3, 8, 8)) v = 200
+      if (inBox(x, y, 7, 8, 13, 12)) v = 255
+      if (x === 2 && y === 9) v = 200
+      if (x === 9 && y === 13) v = 255
       const i = (y * size + x) * 4
-      const on = d < 6.6 || (d > 3.2 && d < 4.6)
-      const v = on ? 232 : 0
-      // 灰阶图案，红蓝通道同值，避免 BGRA / RGBA 字节序差异把图标画歪
       buf[i] = v
       buf[i + 1] = v
       buf[i + 2] = v
-      buf[i + 3] = on ? 255 : 0
+      buf[i + 3] = v ? 255 : 0
     }
   }
   return nativeImage.createFromBitmap(buf, { width: size, height: size })
