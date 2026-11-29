@@ -22,6 +22,9 @@ function normalizeConfig(patch) {
     enabled: src.enabled === true,
     compat: src.compat === true,
     resolveNames: src.resolveNames === true,
+    trimPunct: src.trimPunct !== false,
+    keepWidth: src.keepWidth !== false,
+    keepHalfPunct: src.keepHalfPunct === true,
     // 规则要跟着带过来：主进程判定分段翻译时全靠它
     rules: rulesMod.normalizeRules(src.rules)
   }
@@ -40,7 +43,10 @@ function buildSavePatch(form, extra) {
   const out = {
     enabled: f.enabled === true,
     compat: f.compat === true,
-    resolveNames: f.resolveNames === true
+    resolveNames: f.resolveNames === true,
+    trimPunct: f.trimPunct !== false,
+    keepWidth: f.keepWidth !== false,
+    keepHalfPunct: f.keepHalfPunct === true
   }
   const port = Number(f.port)
   if (Number.isFinite(port) && port > 0 && port < 65536) out.port = Math.floor(port)

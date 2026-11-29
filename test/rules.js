@@ -44,6 +44,48 @@ check('归一化：丢掉非对象', rules.normalizeRules([null, 1, 'x']).length
 check('归一化：超长正则丢掉', rules.normalizeRules([{ pattern: 'a'.repeat(600) }]).length, 0)
 ok('归一化：条数上有上限', rules.normalizeRules(Array.from({ length: 50 }, (_, i) => ({ pattern: 'a' + i }))).length <= rules.MAX_RULES)
 
+// ---------------- 结尾标点对齐 ----------------
+// 实测：源文本来有 。！？… 时模型基本不动；源文没有时模型会自己补一个。
+// 指令改不动（6/12 → 5/12），只能后处理。
+check('无标点源文：去掉模型补的句号', rules.matchEndPunctuation('そうか', '这样啊。'), '这样啊')
+check('无标点源文：去掉补的感叹号', rules.matchEndPunctuation('行くぞ', '走吧！'), '走吧')
+check('无标点源文：去掉补的问号', rules.matchEndPunctuation('本当', '真的吗？'), '真的吗')
+check('无标点源文：去掉补的省略号', rules.matchEndPunctuation('でも', '可是……'), '可是')
+check('无标点源文：去掉半角句号', rules.matchEndPunctuation('はい', '好的.'), '好的')
+check('有句号源文：不动', rules.matchEndPunctuation('そうか。', '这样啊。'), '这样啊。')
+check('有感叹源文：不动', rules.matchEndPunctuation('待って！', '等等！'), '等等！')
+check('有问号源文：不动', rules.matchEndPunctuation('本当？', '真的吗？'), '真的吗？')
+check('有省略源文：不动', rules.matchEndPunctuation('でも……', '可是……'), '可是……')
+check('源文有标点但译文没有：也不强加', rules.matchEndPunctuation('そうか。', '这样啊'), '这样啊')
+check('空译文不炸', rules.matchEndPunctuation('そうか', ''), '')
+check('空源文按无标点处理', rules.matchEndPunctuation('', '这样啊。'), '这样啊')
+check('整段只有标点：别清空', rules.matchEndPunctuation('そうか', '。'), '。')
+check('译文没标点：原样返回', rules.matchEndPunctuation('そうか', '这样啊'), '这样啊')
+// ---------------- 全角字符保持 ----------------
+// 实测：全角标点模型本来就保得住；全角字母数字会被规范成半角（第１２３話 → 第123话）。
+check('全角数字还原', rules.matchCharWidth('第１２３話', '第123话'), '第１２３话')
+check('全角拉丁还原', rules.matchCharWidth('ＡＢＣです', 'ABCです。'), 'ＡＢＣです。')
+check('全角与半角混排逐段判断', rules.matchCharWidth('アイテムＡを３個', 'アイテムA3个'), 'アイテムＡ３个')
+check('源文半角不动', rules.matchCharWidth('第123話', '第123话'), '第123话')
+check('源文无字母数字不动', rules.matchCharWidth('そうか', '这样啊'), '这样啊')
+// 整段都得对得上才转，避免 第１２話 → 第１3话 这种半截全角
+check('译文比源文多一位：整段不转', rules.matchCharWidth('第１２話', '第13话'), '第13话')
+check('空译文不炸', rules.matchCharWidth('第１２３話', ''), '')
+check('空源文不炸', rules.matchCharWidth('', '第123话'), '第123话')
+// ---------------- 半角标点保持 ----------------
+// 实测：待って! → 等等！、本当? → 真的吗？ —— 5 个样本 4 个被升成全角。
+check('半角感叹保持', rules.matchHalfPunct('待って!', '等等！'), '等等!')
+check('半角问号保持', rules.matchHalfPunct('本当?', '真的吗？'), '真的吗?')
+check('半角句点保持', rules.matchHalfPunct('はい.', '是的。'), '是的.')
+check('半角逗号保持', rules.matchHalfPunct('そうか, わかった', '这样啊，明白了'), '这样啊,明白了')
+check('半角括号保持', rules.matchHalfPunct('(笑)', '（笑）'), '(笑)')
+// 源文本来就是全角：不许往回改
+check('全角源文不动', rules.matchHalfPunct('待って！', '等等！'), '等等！')
+check('全角句号源文不动', rules.matchHalfPunct('そうか。', '这样啊。'), '这样啊。')
+// 源文没有任何半角标点：不动
+check('无半角源文不动', rules.matchHalfPunct('そうか', '这样啊'), '这样啊')
+check('空源文不动', rules.matchHalfPunct('', '等等！'), '等等！')
+check('空译文不炸', rules.matchHalfPunct('待って!', ''), '')
 // ---------------- 单条规则切分 ----------------
 const SRC = '0000ABCD,64,【角色】「サンプルの台詞です」%K%P'
 

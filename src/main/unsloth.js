@@ -250,6 +250,20 @@ async function forwardSplit(sender, id, msg, path, port, headers, body, cfg, pla
       translations = parts
     }
 
+    // 逐段做两件事：去掉模型自己补的结尾标点；把源文用全角写的字母数字还原成全角
+    {
+      let ti = 0
+      translations = translations.map((t) => {
+        const srcSeg = plan.texts[ti]
+        ti += 1
+        let v = t
+        if (cfg.trimPunct !== false) v = rules.matchEndPunctuation(srcSeg, v)
+        if (cfg.keepWidth !== false) v = rules.matchCharWidth(srcSeg, v)
+        if (cfg.keepHalfPunct === true) v = rules.matchHalfPunct(srcSeg, v)
+        return v
+      })
+    }
+
     const text = stitch(plan.segments, translations)
     console.log('[本机模型] 分段翻译：规则 ' + plan.ruleId + '，送翻 ' + plan.texts.length + ' 段' +
       (plan.substituted ? '，术语表替换了人名' : ''))
@@ -305,9 +319,47 @@ function forward(sender, msg) {
   forwardPlain(sender, id, msg, path, port, headers, body)
 }
 
+// 整句模式下也把结尾标点对齐一下。
+// 只有 JSON 响应能干净地改；SSE 就把分块拼起来改完再重新发一遍（页面本来就整段收）。
+function fixPlainResponse(text, sourceUser, cfg) {
+  if (!sourceUser) return text
+  if (cfg.trimPunct === false && cfg.keepWidth === false && cfg.keepHalfPunct !== true) return text
+  const raw = String(text || '')
+  const trimmed = raw.trim()
+  if (!trimmed) return text
+
+  if (trimmed[0] === '{') {
+    let j = null
+    try { j = JSON.parse(trimmed) } catch (e) { return text }
+    const c = j.choices && j.choices[0]
+    const msgObj = c && c.message
+    if (!msgObj || typeof msgObj.content !== 'string') return text
+    let fixed = rules.matchEndPunctuation(sourceUser, msgObj.content)
+    if (cfg.keepWidth !== false) fixed = rules.matchCharWidth(sourceUser, fixed)
+    if (cfg.keepHalfPunct === true) fixed = rules.matchHalfPunct(sourceUser, fixed)
+    if (fixed === msgObj.content) return text
+    msgObj.content = fixed
+    return JSON.stringify(j)
+  }
+
+  const content = extractContent(raw)
+  if (!content) return text
+  let fixed = rules.matchEndPunctuation(sourceUser, content)
+  if (cfg.keepWidth !== false) fixed = rules.matchCharWidth(sourceUser, fixed)
+  if (fixed === content) return text
+  return buildSseReply(fixed, null)
+}
+
 function forwardPlain(sender, id, msg, path, port, headers, body) {
   let finished = false
   let acc = ''
+  // 整句模式下要拿源文来对齐结尾标点
+  let sourceUser = ''
+  if (body) {
+    const j = parseBody(body)
+    const ui = j ? lastUserIndex(j) : -1
+    if (ui >= 0) sourceUser = j.messages[ui].content
+  }
   const done = (payload) => {
     if (finished) return
     finished = true
@@ -334,7 +386,7 @@ function forwardPlain(sender, id, msg, path, port, headers, body) {
           headers: Object.keys(res.headers)
             .map((k) => k + ': ' + (Array.isArray(res.headers[k]) ? res.headers[k].join(', ') : res.headers[k]))
             .join('\r\n'),
-          text: acc
+          text: fixPlainResponse(acc, sourceUser, settings())
         })
       })
       res.on('error', (e) => done({ error: '读取响应失败：' + e.message }))
@@ -427,6 +479,7 @@ module.exports = {
   setTerms,
   termsFor,
   planSplit,
+  fixPlainResponse,
   stitch,
   extractContent,
   buildJsonReply,

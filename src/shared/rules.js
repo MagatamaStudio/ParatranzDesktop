@@ -62,6 +62,115 @@ function compileRule(pattern) {
   return { re: re, hasGroup: re.source.indexOf('(') >= 0 }
 }
 
+// 全角字母数字。只处理这一小类：标点实测本来就是保住的，
+// 出问题的是 第１２３話 → 第123话 这种。
+const FW_ALNUM = /[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/
+const HW_ALNUM = /[0-9A-Za-z]/
+const FW_OFFSET = 0xFEE0
+
+function toHalfWidth(ch) {
+  return String.fromCharCode(ch.charCodeAt(0) - FW_OFFSET)
+}
+function toFullWidth(ch) {
+  return String.fromCharCode(ch.charCodeAt(0) + FW_OFFSET)
+}
+
+// 半角标点 → 全角标点的映射。只收「宽度」意义上成对的那些，
+// 另加两个习惯用法（。↔. 、 、↔,），它们在中文里也常跟源文宽度走。
+const PUNCT_PAIRS = [
+  ['!', '\uFF01'], ['?', '\uFF1F'], [',', '\uFF0C'], ['.', '\uFF0E'],
+  [':', '\uFF1A'], [';', '\uFF1B'], ['(', '\uFF08'], [')', '\uFF09'],
+  ['[', '\uFF3B'], [']', '\uFF3D'], ['~', '\uFF5E'], ['&', '\uFF06'],
+  ['.', '\u3002'], [',', '\u3001']
+]
+
+/**
+ * 反向宽度对齐：源文用半角标点，译文也别升成全角。
+ *
+ * 实测（temperature=0）：待って! → 等等！、本当? → 真的吗？、そうか, → 这样啊，
+ * 5 个样本里 4 个被系统性升级。中文排版里全角是常规写法，所以这个开关默认关 ——
+ * 要严格跟源文宽度时再打开。
+ *
+ * 判定很保守：只有当源文确实用了这个半角符号、且**没**用过它的全角形态时才转换。
+ */
+function matchHalfPunct(source, output) {
+  const src = String(source == null ? '' : source)
+  const out = String(output == null ? '' : output)
+  if (!out) return out
+
+  const halfInSrc = new Set()
+  const fullInSrc = new Set()
+  for (const ch of src) {
+    const code = ch.charCodeAt(0)
+    if (code >= 0x21 && code <= 0x7E) halfInSrc.add(ch)
+    else if (code >= 0xFF01 && code <= 0xFF5E) fullInSrc.add(ch)
+    else if (ch === '\u3002' || ch === '\u3001') fullInSrc.add(ch)
+  }
+  if (!halfInSrc.size) return out
+
+  const back = new Map()
+  for (const [half, full] of PUNCT_PAIRS) {
+    if (halfInSrc.has(half) && !fullInSrc.has(full)) back.set(full, half)
+  }
+  if (!back.size) return out
+
+  let res = ''
+  for (const ch of out) res += back.has(ch) ? back.get(ch) : ch
+  return res
+}
+
+/**
+ * 宽度对齐：源文里用全角写的字母数字，译文里也保持全角。
+ *
+ * 实测（temperature=0）：全角标点 ！？、。：（） 模型本来就保得住，
+ * 但全角字母数字会被规范成半角 —— 第１２３話 会变成 第123话。
+ * 固定宽度文本框里这一改会错位，所以按「源文出现过这个全角字符」逐个还原。
+ *
+ * 只做全角方向：半角源文被译成全角（中文排版更常见）不往回改，
+ * 那种情况下改回去反而更别扭。
+ */
+function matchCharWidth(source, output) {
+  const src = String(source == null ? '' : source)
+  const out = String(output == null ? '' : output)
+  if (!out) return out
+
+  const fw = new Set()
+  for (const ch of src) if (FW_ALNUM.test(ch)) fw.add(ch)
+  if (!fw.size) return out
+
+  // 按连续字母数字整段判断：整段都能在源文里找到全角对应才整段转，
+  // 否则整段不动。逐个字符转会出现 第１２話 → 第１3话 这种半截全角，
+  // 比全半角不一致更难看。
+  return out.replace(/[0-9A-Za-z]+/g, (run) => {
+    for (const ch of run) {
+      if (!fw.has(toFullWidth(ch))) return run
+    }
+    let r = ''
+    for (const ch of run) r += toFullWidth(ch)
+    return r
+  })
+}
+// 结尾标点。中文句号、感叹、问号、省略号都算，英文半角也认 ——
+// 用户可能填半角，模型也可能吐半角。
+const END_PUNCT = /[。．.！!？?…]+$/
+
+/**
+ * 对齐结尾标点：源文没有结尾标点时，把译文多出来的那个去掉。
+ *
+ * 实测（temperature=0，12 条样本）：源文本来有 。！？… 的时候模型基本不动，
+ * 6 条「源文无结尾标点」的样本全被模型自作主张补了一个。
+ * 加「不要增删标点」这类指令没用（6→5，几乎没变），所以只能后处理。
+ */
+function matchEndPunctuation(source, output) {
+  const src = String(source == null ? '' : source)
+  const out = String(output == null ? '' : output)
+  if (!out) return out
+  if (END_PUNCT.test(src.trim())) return out
+  const trimmed = out.replace(END_PUNCT, '')
+  // 整段只有标点的话别把内容清空
+  return trimmed.trim() === '' ? out : trimmed
+}
+
 /**
  * 把人名换成术语表里的译名：只动 `【...】` 里的字，别的不管。
  * 换完之后这些名字就落在捕获组外面（保留区），模型看不到、也改不坏。
@@ -202,6 +311,10 @@ module.exports = {
   normalizeRules,
   compileRule,
   substituteNames,
+  matchEndPunctuation,
+  matchCharWidth,
+  matchHalfPunct,
+  END_PUNCT,
   splitByRule,
   splitByRules,
   preview,

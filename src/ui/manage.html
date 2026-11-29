@@ -122,6 +122,10 @@
       <label><input type="checkbox" id="unslothResolveNames"> 用项目术语表解析【人名】</label>
       <p class="hint">命中术语表就直接用表里的译名（不调模型）；没登记的汉字名原样保留并标出来；假名和泛称才送翻。</p>
 
+      <label><input type="checkbox" id="unslothTrimPunct"> 源文没有结尾标点时，去掉译文多出来的</label>
+      <label><input type="checkbox" id="unslothKeepWidth"> 源文用全角写的数字 / 字母，译文也保持全角</label>
+      <label><input type="checkbox" id="unslothKeepHalfPunct"> 源文用半角标点（! ? , .）时，译文也别升成全角</label>
+
       <h3>翻译范围规则</h3>
       <p class="hint">用正则圈出只该翻译的部分：<b>第 1 个捕获组送翻，其余原样保留</b>。多条按顺序试，第一条命中的生效。都命中不了就整句翻。</p>
       <div id="ruleList"></div>

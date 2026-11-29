@@ -114,6 +114,9 @@ function renderUnsloth() {
   $('unslothOn').checked = u.enabled === true
   if ($('unslothCompat')) $('unslothCompat').checked = u.compat === true
   if ($('unslothResolveNames')) $('unslothResolveNames').checked = u.resolveNames === true
+  if ($('unslothTrimPunct')) $('unslothTrimPunct').checked = u.trimPunct !== false
+  if ($('unslothKeepWidth')) $('unslothKeepWidth').checked = u.keepWidth !== false
+  if ($('unslothKeepHalfPunct')) $('unslothKeepHalfPunct').checked = u.keepHalfPunct === true
   if ($('unslothPort')) $('unslothPort').value = u.port ? String(u.port) : ''
   renderRules()
 }
@@ -258,6 +261,9 @@ function saveUnsloth(patch) {
     enabled: $('unslothOn').checked,
     compat: $('unslothCompat') ? $('unslothCompat').checked : false,
     resolveNames: $('unslothResolveNames') ? $('unslothResolveNames').checked : false,
+    trimPunct: $('unslothTrimPunct') ? $('unslothTrimPunct').checked : true,
+    keepWidth: $('unslothKeepWidth') ? $('unslothKeepWidth').checked : true,
+    keepHalfPunct: $('unslothKeepHalfPunct') ? $('unslothKeepHalfPunct').checked : false,
     port: portText
   }, patch || {}).then((next) => {
     if (next) { snap = next; apply() }
@@ -512,6 +518,9 @@ function wire() {
     $('unslothOn').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothCompat')) $('unslothCompat').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothResolveNames')) $('unslothResolveNames').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothTrimPunct')) $('unslothTrimPunct').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothKeepWidth')) $('unslothKeepWidth').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothKeepHalfPunct')) $('unslothKeepHalfPunct').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
     wireRules()
   }

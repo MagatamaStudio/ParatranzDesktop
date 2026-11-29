@@ -26,6 +26,10 @@ const DEFAULT_DOC = {
       compat: false,
       port: 8888,
       resolveNames: false,
+      trimPunct: true,
+      keepWidth: true,
+      // 源文用半角标点时，译文也别升成全角。默认关：中文排版里全角是常规写法
+      keepHalfPunct: false,
       rules: []
     }
   }
@@ -42,6 +46,11 @@ function normalizeUnsloth(raw) {
     compat: src.compat === true,
     port: Number.isFinite(port) && port > 0 && port < 65536 ? Math.floor(port) : DEFAULT_UNSLOTH.port,
     resolveNames: src.resolveNames === true,
+    // 源文没有结尾标点时去掉译文多出来的那个，默认开（模型爱自己补句号）
+    trimPunct: src.trimPunct !== false,
+    // 源文用全角写的字母数字，译文也保持全角（固定宽度文本框里会错位）
+    keepWidth: src.keepWidth !== false,
+    keepHalfPunct: src.keepHalfPunct === true,
     rules: rulesMod.normalizeRules(src.rules)
   }
 }
