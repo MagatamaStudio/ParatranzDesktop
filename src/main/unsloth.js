@@ -189,20 +189,23 @@ function planSplit(body, cfg, projectId) {
   const sysIdx = json.messages.findIndex((m) => m && m.role === 'system')
   const tags = sysIdx >= 0 ? shared.extractTags(String(json.messages[sysIdx].content || '')) : []
 
-  if (!rulesList.length && !tags.length) return null
-
   const original = json.messages[ui].content
+  // 除了 system 里声明的标签，还要按形状看正文本身有没有机器标记。
+  // 只看声明清单的话，站点措辞一变就整条放弃，%K%P 照样被拆成 |%K%||%P|。
+  const shapeTags = rules.findShapeTags(original)
+  if (!rulesList.length && !tags.length && !shapeTags.length) return null
   // 术语表先替换到位：命中的人名直接换成译名，模型连看都看不到
   const terms = cfg.resolveNames ? termsFor(projectId) : new Map()
   const replaced = cfg.resolveNames ? rules.substituteNames(original, terms) : original
 
   const res = rules.splitWithTags(replaced, rulesList, tags)
-  // 有用户规则时，规则没命中就整句翻（跟以前一致）；
-  // 没规则时，只有标签确实被拆出来了才接管（res.matched 这时是 false，
-  // 它反映的是「规则命中」，不是「标签命中」，别用它判断）
+  // 接管条件只有两种：
+  //   1. 用户规则命中了；
+  //   2. 规则没命中（或压根没配），但标签被拆出来了 —— 这时整段（去掉标签）照翻。
+  // 之前写成「有规则且没命中就放弃」，结果配了引号规则之后，没引号的词条
+  // 整条被放弃、标签保护也跟着丢了，%K%P 照样被模型拆成 |%K%||%P|。
   const hasProtected = res.segments.some((s) => s.translate === false)
-  if (rulesList.length && !res.matched) return null
-  if (!rulesList.length && !hasProtected) return null
+  if (!res.matched && !hasProtected) return null
 
   const texts = res.segments.filter((s) => s.translate).map((s) => s.text)
   if (!texts.length) return null

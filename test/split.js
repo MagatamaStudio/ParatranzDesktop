@@ -94,15 +94,15 @@ check('规划：非流式', p1.stream, false)
 check('规划：保留模型名', p1.model, 'Tencent-Hunyuan/Hy-MT3-7B-GGUF')
 
 // 没有规则 → 不接管
-check('规划：没有规则就返回 null', mainUnsloth.planSplit(body(SOURCE), cfgWith({ rules: [] }), 12345), null)
+check('规划：没有规则也没标签就返回 null', mainUnsloth.planSplit(body('いきなりどうしたんだ？'), cfgWith({ rules: [] }), 12345), null)
 // 规则没命中 → 不接管
 check('规划：没命中就返回 null', mainUnsloth.planSplit(body('サンプル文です。'), cfgWith(), 12345), null)
 // 规则被关掉 → 不接管
-check('规划：规则关掉就返回 null',
-  mainUnsloth.planSplit(body(SOURCE), cfgWith({ rules: [Object.assign({}, RULE, { enabled: false })] }), 12345), null)
+check('规划：规则关掉也没标签就返回 null',
+  mainUnsloth.planSplit(body('いきなりどうしたんだ？'), cfgWith({ rules: [Object.assign({}, RULE, { enabled: false })] }), 12345), null)
 // 空正则跳过
-check('规划：空正则跳过',
-  mainUnsloth.planSplit(body(SOURCE), cfgWith({ rules: [{ id: 'e', pattern: '', enabled: true }] }), 12345), null)
+check('规划：空正则跳过，没标签就返回 null',
+  mainUnsloth.planSplit(body('いきなりどうしたんだ？'), cfgWith({ rules: [{ id: 'e', pattern: '', enabled: true }] }), 12345), null)
 // 坏的请求体
 check('规划：坏 JSON 返回 null', mainUnsloth.planSplit('{not json', cfgWith(), 12345), null)
 // 没有 user 消息
@@ -167,6 +167,26 @@ check('规划：送翻的只有台词', p2 && p2.texts, ['そうか'])
 const p3 = mainUnsloth.planSplit(body('【角色B】「そうか」'), { enabled: true, resolveNames: false, rules: [RULE] }, 12345)
 check('规划：关掉时不替换', p3 && p3.substituted, false)
 
+// 回归：配了引号规则但词条没引号时，标签保护不能被一起丢掉。
+// 之前 planSplit 里「有规则且没命中就放弃」，导致 %K%P 照样被模型拆成 |%K%||%P|。
+const PLAIN = 'あれから、最近あまり見なくなっていたテレビの電源をつけて何気なくチャンネルを回した。%K%P'
+const QUOTE_RULE = [{ id: 'q', pattern: '「([^」]*)」', enabled: true }]
+
+const noRulePlan = mainUnsloth.planSplit(body(PLAIN), cfgWith({ rules: [] }), 12345)
+ok('标签：没配规则也接管', Boolean(noRulePlan), noRulePlan)
+if (noRulePlan) {
+  check('标签：送翻不含标签', noRulePlan.texts.filter((t) => t.indexOf('%K%P') >= 0), [])
+  check('标签：拼回去完整', mainUnsloth.stitch(noRulePlan.segments, ['译文']).indexOf('%K%P') >= 0, true)
+}
+
+const ruleMissPlan = mainUnsloth.planSplit(body(PLAIN), cfgWith({ rules: QUOTE_RULE }), 12345)
+ok('标签：规则没命中时仍然接管', Boolean(ruleMissPlan), ruleMissPlan)
+if (ruleMissPlan) {
+  check('标签：规则没命中也要保护', ruleMissPlan.segments.filter((s) => !s.translate).map((s) => s.text), ['%K%P'])
+}
+
+// 既没规则也没标签 —— 不该接管
+check('标签：普通词条不接管', mainUnsloth.planSplit(body('いきなりどうしたんだ？'), cfgWith({ rules: QUOTE_RULE }), 12345), null)
 // ---------------- IPC 通道注册 ----------------
 mainUnsloth.registerIpc()
 ok('注册了术语表通道', (listeners['unsloth:terms'] || []).length > 0)
