@@ -75,6 +75,39 @@ function toFullWidth(ch) {
   return String.fromCharCode(ch.charCodeAt(0) + FW_OFFSET)
 }
 
+// 按形状认机器标记 —— 不依赖站点提示词的措辞。
+// 这些形状来自 ParaTranz 项目 tagRules 里常见的几种：
+//   %K%P / %K%N、%d1、%{0}a、{user}、@name@、<b>、字面 \n、#TA
+// 之前只靠「The following are tags」那一段去读清单，站点措辞一变就完全失效 ——
+// 表现为 %K%P 照样被模型改成别的符号。
+const SHAPE_TAGS = [
+  /%[A-Z]%[A-Z]/g,
+  /%[ds]?\d/g,
+  /%\{\d\}[a-z]/g,
+  /\{\w{1,30}\}/g,
+  /@[\w.]{1,40}?@/g,
+  /<[^<>\n]{1,40}>/g,
+  /\\n/g,
+  /#[A-Za-z][A-Za-z0-9_]{1,20}/g
+]
+
+/** 从文本里按形状找出所有机器标记（去重）。 */
+function findShapeTags(text) {
+  const src = String(text == null ? '' : text)
+  const found = []
+  const seen = {}
+  for (const re of SHAPE_TAGS) {
+    re.lastIndex = 0
+    let m = re.exec(src)
+    let guard = 0
+    while (m !== null && guard++ < 200) {
+      if (m[0] && !seen[m[0]]) { seen[m[0]] = true; found.push(m[0]) }
+      if (m[0].length === 0) re.lastIndex++
+      m = re.exec(src)
+    }
+  }
+  return found
+}
 function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
@@ -89,10 +122,18 @@ function escapeRe(s) {
  */
 function protectTags(text, tags) {
   const src = String(text == null ? '' : text)
-  const list = (Array.isArray(tags) ? tags : [])
-    .map((t) => String(t || ''))
-    .filter((t) => t.length > 0)
-    .sort((a, b) => b.length - a.length)
+  // 站点声明的标签 + 按形状认出来的，合并去重。
+  // 形状识别是兜底：站点措辞一变，声明清单就可能是空的。
+  const all = (Array.isArray(tags) ? tags : []).map((t) => String(t || ''))
+    .concat(findShapeTags(src))
+  const uniq = []
+  const seenTag = {}
+  for (const t of all) {
+    if (!t || seenTag[t]) continue
+    seenTag[t] = true
+    uniq.push(t)
+  }
+  const list = uniq.sort((a, b) => b.length - a.length)
   if (!list.length) return [{ text: src, translate: true }]
 
   let re
@@ -189,8 +230,16 @@ function matchHalfPunct(source, output) {
  */
 function matchCharWidth(source, output) {
   const src = String(source == null ? '' : source)
-  const out = String(output == null ? '' : output)
+  let out = String(output == null ? '' : output)
   if (!out) return out
+
+  // 破折号：日文用 U+2015（―），中文用 U+2014（—），模型会换掉。
+  // 源文用的是哪种，译文就还原成哪种 —— 「%K%P 前面多个 ——」就是这个。
+  // 必须放在下面 fw 判空之前，否则源文没有全角字母数字时这段根本不执行。
+  const hasJpDash = src.indexOf(String.fromCharCode(0x2015)) >= 0
+  const hasCnDash = src.indexOf(String.fromCharCode(0x2014)) >= 0
+  if (hasJpDash && !hasCnDash) out = out.split(String.fromCharCode(0x2014)).join(String.fromCharCode(0x2015))
+  else if (hasCnDash && !hasJpDash) out = out.split(String.fromCharCode(0x2015)).join(String.fromCharCode(0x2014))
 
   const fw = new Set()
   for (const ch of src) if (FW_ALNUM.test(ch)) fw.add(ch)
@@ -199,6 +248,15 @@ function matchCharWidth(source, output) {
   // 按连续字母数字整段判断：整段都能在源文里找到全角对应才整段转，
   // 否则整段不动。逐个字符转会出现 第１２話 → 第１3话 这种半截全角，
   // 比全半角不一致更难看。
+  // 破折号：日文用 ―(U+2015)，中文用 —(U+2014)，模型会换掉。
+  // 源文用的是哪种，译文就还原成哪种 —— 用户报的「%K%P 前面多个 ——」就是这个。
+  let body = out
+  const hasJp = src.indexOf('\u2015') >= 0
+  const hasCn = src.indexOf('\u2014') >= 0
+  if (hasJp && !hasCn) body = body.replace(/\u2014/g, '\u2015')
+  else if (hasCn && !hasJp) body = body.replace(/\u2015/g, '\u2014')
+  if (body !== out) out = body
+
   return out.replace(/[0-9A-Za-z]+/g, (run) => {
     for (const ch of run) {
       if (!fw.has(toFullWidth(ch))) return run
@@ -373,6 +431,8 @@ module.exports = {
   matchCharWidth,
   matchHalfPunct,
   protectTags,
+  findShapeTags,
+  SHAPE_TAGS,
   splitWithTags,
   END_PUNCT,
   splitByRule,

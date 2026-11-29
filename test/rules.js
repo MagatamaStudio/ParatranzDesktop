@@ -96,7 +96,7 @@ check('多个标签', rules.protectTags('A%K%P B%P%K', ['%K%P', '%P%K']).filter(
   ['%K%P', '%P%K'])
 check('占位符也被拆', rules.protectTags('{user}さん', ['{user}'])[0].text, '{user}')
 check('没有标签就整段可翻', rules.protectTags('そうか', ['%K%P']), [{ text: 'そうか', translate: true }])
-check('标签清单为空就整段可翻', rules.protectTags('そうか%K%P', []), [{ text: 'そうか%K%P', translate: true }])
+check('标签清单为空时靠形状兜底', rules.protectTags('そうか%K%P', []).filter((s) => !s.translate).map((s) => s.text), ['%K%P'])
 check('标签含正则元字符也能匹配', rules.protectTags('a(b)c', ['(b)']).filter((s) => !s.translate)[0].text, '(b)')
 for (const [src, tags] of [['そうか%K%P', ['%K%P']], ['A%K%PB', ['%K%P']], ['{user}さん', ['{user}']], ['そうか', ['%K%P']]]) {
   const segs = rules.protectTags(src, tags)
@@ -108,6 +108,27 @@ const combo = rules.splitWithTags('【A】「そうか」%K%P', [{ id: 'q', patt
 check('组合：送翻只有台词', combo.segments.filter((s) => s.translate).map((s) => s.text), ['そうか'])
 check('组合：标签被保护', combo.segments.filter((s) => !s.translate).map((s) => s.text), ['【A】', '「', '」', '%K%P'])
 check('组合：拼回原文', combo.segments.map((s) => s.text).join(''), '【A】「そうか」%K%P')
+// ---------------- 按形状认机器标记 ----------------
+// 站点提示词的措辞一变，声明清单就可能是空的 —— 那时只能靠形状兜底。
+check('形状：%K%P', rules.findShapeTags('そうか%K%P'), ['%K%P'])
+check('形状：%K%N', rules.findShapeTags('そうか%K%N'), ['%K%N'])
+check('形状：{user}', rules.findShapeTags('{user}さん'), ['{user}'])
+check('形状：@name@', rules.findShapeTags('@name@さん'), ['@name@'])
+check('形状：<b>', rules.findShapeTags('<b>強調</b>'), ['<b>', '</b>'])
+check('形状：字面 \\\\n', rules.findShapeTags('そうか\\\\nわかった'), ['\\n'])
+check('形状：百分比不误伤', rules.findShapeTags('50%の確率'), [])
+check('形状：井号数字不误伤', rules.findShapeTags('#1の話'), [])
+check('形状：#TA 认', rules.findShapeTags('#TA'), ['#TA'])
+
+// protectTags 在清单为空时也要靠形状工作
+check('空清单也能保护 %K%P', rules.protectTags('そうか%K%P', []).filter((s) => !s.translate).map((s) => s.text), ['%K%P'])
+check('空清单也能保护 {user}', rules.protectTags('{user}さん', []).filter((s) => !s.translate).map((s) => s.text), ['{user}'])
+
+// ---------------- 破折号对齐 ----------------
+// 日文 ―(U+2015) 被模型换成中文 —(U+2014)，就是「%K%P 前面多个 ——」的来源。
+check('破折号：日文源还原', rules.matchCharWidth('そうか\u2015\u2015', '这样啊\u2014\u2014'), '这样啊\u2015\u2015')
+check('破折号：中文源还原', rules.matchCharWidth('这样啊\u2014\u2014', 'そうか\u2015\u2015'), 'そうか\u2014\u2014')
+check('破折号：源文没有就不动', rules.matchCharWidth('そうか', '这样啊\u2014'), '这样啊\u2014')
 // ---------------- 单条规则切分 ----------------
 const SRC = '0000ABCD,64,【角色】「サンプルの台詞です」%K%P'
 
