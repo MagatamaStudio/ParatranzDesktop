@@ -2,7 +2,7 @@
 
 paratranz.cn 的 Windows 桌面客户端。界面就是站点本身，翻译工作台的所有功能原样可用；在此之上加了站点没有的东西：屏蔽项目和屏蔽用户、插件、系统通知。
 
-下载在 Releases，使用说明在 wiki：https://github.com/KujouShiori/ParatranzDesktop/wiki 。这份 README 讲怎么跑和怎么实现，用户视角的操作文档（含常见问题）在 wiki 里。
+下载在 Releases，使用说明在 wiki：https://github.com/MagatamaStudio/ParatranzDesktop/wiki 。这份 README 讲怎么跑和怎么实现，用户视角的操作文档（含常见问题）在 wiki 里。
 
 ## 运行
 
