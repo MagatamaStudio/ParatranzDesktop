@@ -1,6 +1,6 @@
 'use strict'
 
-const { Menu, shell, dialog } = require('electron')
+const { Menu, shell, dialog, clipboard } = require('electron')
 const store = require('./store')
 const windows = require('./windows')
 const manage = require('./manage')
@@ -99,28 +99,10 @@ function toggleLocalModel() {
 function toolbarTemplate(win) {
   const snap = store.snapshot()
   const u = localModelSettings()
-  const target = currentPageTarget(win)
   const items = []
 
-  // —— 第一段：当前页面能做的事 ——
-  if (target) {
-    items.push({
-      label: target.kind === 'project' ? '屏蔽本项目（' + target.id + '）' : '屏蔽此用户（' + target.id + '）',
-      click: () => blockCurrentPage(win)
-    })
-  } else {
-    items.push({ label: '当前页面没有可屏蔽的对象', enabled: false })
-  }
-
-  items.push({
-    label: '临时显示被屏蔽内容',
-    type: 'checkbox',
-    checked: !!(snap.reveal && snap.reveal.all),
-    click: toggleRevealAll
-  })
-
-  // —— 第二段：本机模型（只有一个开关，不加「设置…」那行）——
-  items.push({ type: 'separator' })
+  // 屏蔽相关的入口不放在这儿：设置窗口里已经有「从当前页面屏蔽」和「临时显示」，
+  // 顶栏再放一遍就是同一件事出现两次。
   items.push({
     label: '本机模型',
     type: 'checkbox',
@@ -128,7 +110,7 @@ function toolbarTemplate(win) {
     click: toggleLocalModel
   })
 
-  // —— 第三段：去别处 ——
+  // —— 去别处 ——
   items.push({ type: 'separator' })
   items.push({ label: '设置…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() })
 
@@ -173,31 +155,75 @@ function popupForToolbar(win) {
   Menu.buildFromTemplate(toolbarTemplate(win)).popup({ window: win })
 }
 
+// 页面里的右键菜单：按普通浏览器那一套来。
+//
+// 这里刻意不放假东西 —— 屏蔽、本机模型这些都在设置窗口里，右键菜单只负责
+// 浏览器本来该有的操作（导航、复制粘贴、链接、图片、检查）。
 function pageContextMenu(win, params) {
+  if (!win || win.isDestroyed()) return
+  const wc = win.webContents
+  const p = params || {}
   const items = []
-  const link = params.linkURL || ''
-  const info = pure.parseSiteUrl(link)
-  if (info.projectId !== null) {
-    items.push({ label: '屏蔽项目 ' + info.projectId, click: () => store.addProject({ id: info.projectId, url: link }) })
+  const sep = () => {
+    if (items.length && items[items.length - 1].type !== 'separator') items.push({ type: 'separator' })
   }
-  if (info.userId !== null) {
-    items.push({ label: '屏蔽用户 ' + info.userId, click: () => store.addUser({ id: info.userId, url: link }) })
+
+  // —— 导航 ——
+  // Electron 44 起 webContents.canGoBack / goBack 挪到了 navigationHistory，
+  // 老写法在新版上根本不存在，所以两种都探一下。
+  const hist = wc.navigationHistory
+  const call = (a, b) => {
+    if (hist && typeof hist[a] === 'function') return hist[a]()
+    if (typeof wc[b] === 'function') return wc[b]()
+    return false
   }
-  if (params.selectionText) {
-    const name = params.selectionText.trim().slice(0, 60)
-    if (name && /^[\w\-.]{2,60}$/.test(name)) {
-      items.push({ label: '屏蔽用户名「' + name + '」', click: () => store.addUser({ username: name }) })
+  items.push({
+    label: '后退',
+    enabled: !!call('canGoBack', 'canGoBack'),
+    click: () => call('goBack', 'goBack')
+  })
+  items.push({
+    label: '前进',
+    enabled: !!call('canGoForward', 'canGoForward'),
+    click: () => call('goForward', 'goForward')
+  })
+  items.push({ label: '重新加载', click: () => wc.reload() })
+
+  // —— 链接 ——
+  if (p.linkURL) {
+    sep()
+    items.push({ label: '在新窗口打开链接', click: () => windows.createSiteWindow({ url: p.linkURL }) })
+    items.push({ label: '在浏览器中打开链接', click: () => shell.openExternal(p.linkURL) })
+    items.push({ label: '复制链接地址', click: () => clipboard.writeText(p.linkURL) })
+  }
+
+  // —— 图片 ——
+  if (p.mediaType === 'image' && p.srcURL) {
+    sep()
+    items.push({ label: '复制图片', click: () => wc.copyImageAt(p.x, p.y) })
+    items.push({ label: '复制图片地址', click: () => clipboard.writeText(p.srcURL) })
+    items.push({ label: '图片另存为…', click: () => wc.downloadURL(p.srcURL) })
+  }
+
+  // —— 编辑 ——
+  const flags = p.editFlags || {}
+  sep()
+  if (p.isEditable) items.push({ label: '剪切', enabled: !!flags.canCut, role: 'cut' })
+  items.push({ label: '复制', enabled: !!(flags.canCopy || p.selectionText), role: 'copy' })
+  if (p.isEditable) items.push({ label: '粘贴', enabled: !!flags.canPaste, role: 'paste' })
+  items.push({ label: '全选', enabled: flags.canSelectAll === undefined ? true : !!flags.canSelectAll, role: 'selectAll' })
+
+  // —— 开发者 ——
+  sep()
+  items.push({
+    label: '检查',
+    click: () => {
+      // 注入引擎占着 CDP 会话，开 DevTools 前必须先让出
+      require('./injector').detachForDevTools(wc)
+      wc.inspectElement(p.x || 0, p.y || 0)
     }
-  }
-  if (items.length) {
-    items.push({ type: 'separator' })
-  }
-  items.push(
-    { label: '打开设置', click: () => manage.openManageWindow() },
-    { label: '临时显示被屏蔽内容', type: 'checkbox', checked: !!store.snapshot().reveal.all, click: toggleRevealAll },
-    { type: 'separator' },
-    { label: '在浏览器中打开', enabled: !!params.pageURL, click: () => shell.openExternal(params.pageURL) }
-  )
+  })
+
   Menu.buildFromTemplate(items).popup({ window: win })
 }
 

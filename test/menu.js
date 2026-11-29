@@ -117,12 +117,14 @@ check('顶栏菜单：除账号列表外不应有子菜单', nested.length === a
   nested.map((i) => i.label))
 
 // ---------------- 2) 顶栏菜单包含关键入口 ----------------
-check('顶栏菜单：有屏蔽当前页', names.some((n) => /屏蔽本|屏蔽此/.test(n)), names)
-check('顶栏菜单：有临时显示', names.some((n) => /临时显示/.test(n)))
 check('顶栏菜单：有本机模型开关', names.some((n) => /本机模型/.test(n)), names)
 check('顶栏菜单：有设置入口', names.some((n) => /^设置…$/.test(n)), names)
 check('顶栏菜单：有开发者工具', names.some((n) => /开发者工具/.test(n)))
 check('顶栏菜单：有退出', names.some((n) => /退出/.test(n)))
+
+// 屏蔽入口只在设置窗口里留一份：顶栏和右键都不该再出现
+check('顶栏菜单：不再塞屏蔽入口', !names.some((n) => /屏蔽/.test(n)), names)
+check('顶栏菜单：不再塞临时显示', !names.some((n) => /临时显示/.test(n)), names)
 
 // 不应该出现的噪音项：视图 / 窗口 那套在顶栏已经有按钮了
 check('顶栏菜单：不该有「放大」这类视图项', !names.some((n) => /^(放大|缩小|实际大小)$/.test(n)), names)
@@ -185,13 +187,43 @@ menu.syncMenuRevealState()   // 内部同时同步本机模型的勾选
 const localToggle = appTpl.find((i) => i.label === '本机模型').submenu.find((i) => /允许连接/.test(i.label))
 check('应用菜单：sync 后勾选与 store 一致', localToggle.checked === true)
 
-// ---------------- 8) 右键菜单不受影响 ----------------
+// ---------------- 8) 右键菜单：按普通浏览器那一套来 ----------------
+// 屏蔽相关的东西从右键里撤掉了（设置窗口里有），这里只留浏览器该有的操作。
 lastPopup = null
-menu.pageContextMenu(fakeWin(), { linkURL: 'https://paratranz.cn/projects/10709', selectionText: '', pageURL: 'https://paratranz.cn/' })
+menu.pageContextMenu(fakeWin(), {
+  linkURL: 'https://paratranz.cn/projects/10709',
+  selectionText: '',
+  pageURL: 'https://paratranz.cn/',
+  x: 10, y: 20,
+  editFlags: { canCopy: false, canSelectAll: true }
+})
 check('右键菜单：仍能弹出', Boolean(lastPopup))
 const ctxNames = labels(lastPopup.template)
-check('右键菜单：有屏蔽项目', ctxNames.some((n) => /屏蔽项目/.test(n)), ctxNames)
-check('右键菜单：有在浏览器打开', ctxNames.some((n) => /在浏览器中打开/.test(n)), ctxNames)
+check('右键菜单：有导航项', ctxNames.includes('后退') && ctxNames.includes('前进') && ctxNames.includes('重新加载'), ctxNames)
+check('右键菜单：有复制/全选', ctxNames.includes('复制') && ctxNames.includes('全选'), ctxNames)
+check('右键菜单：有检查', ctxNames.includes('检查'), ctxNames)
+check('右键菜单：有链接相关项', ctxNames.some((n) => /链接/.test(n)), ctxNames)
+check('右键菜单：不再塞屏蔽项', !ctxNames.some((n) => /屏蔽/.test(n)), ctxNames)
+check('右键菜单：不再塞设置入口', !ctxNames.some((n) => /设置/.test(n)), ctxNames)
+check('右键菜单：不再塞临时显示', !ctxNames.some((n) => /临时显示/.test(n)), ctxNames)
+
+// 可编辑区域才出现的项
+lastPopup = null
+menu.pageContextMenu(fakeWin(), {
+  linkURL: '', selectionText: 'abc', pageURL: 'https://paratranz.cn/', x: 1, y: 2,
+  isEditable: true, editFlags: { canCut: true, canCopy: true, canPaste: true, canSelectAll: true }
+})
+const editNames = labels(lastPopup.template)
+check('右键菜单：可编辑时有剪切/粘贴', editNames.includes('剪切') && editNames.includes('粘贴'), editNames)
+
+// 纯文本处不该冒出剪切/粘贴
+lastPopup = null
+menu.pageContextMenu(fakeWin(), {
+  linkURL: '', selectionText: '', pageURL: 'https://paratranz.cn/', x: 1, y: 2,
+  isEditable: false, editFlags: {}
+})
+const readNames = labels(lastPopup.template)
+check('右键菜单：不可编辑时没有剪切/粘贴', !readNames.includes('剪切') && !readNames.includes('粘贴'), readNames)
 
 Module._load = origLoad
 try { fs.rmSync(userData, { recursive: true, force: true }) } catch (e) {}
