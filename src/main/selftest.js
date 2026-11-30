@@ -123,7 +123,7 @@ async function run() {
   }
 
   const win = windows.createSiteWindow({})
-  const wc = win.webContents
+  const wc = windows.siteContentsOf(win)
   const ses = windows.sessionFor('default')
   const net = recordRequests(ses)
   const consoleErrors = []
@@ -450,14 +450,14 @@ async function run() {
     store.upsertAccount({ id: 'acct-selftest', name: '自检账号二' })
     store.addProject({ id: 999998, name: '自检用假项目' })
     const second = windows.createSiteWindow({ account: 'acct-selftest' })
-    await waitFinishLoad(second.webContents)
+    await waitFinishLoad(windows.siteContentsOf(second))
     await sleep(2500)
     const first = win
-    const sesA = first.webContents.session
-    const sesB = second.webContents.session
+    const sesA = windows.siteContentsOf(first).session
+    const sesB = windows.siteContentsOf(second).session
     const inBoth = await Promise.all([
-      first.webContents.executeJavaScript('!!(window.__ptShieldInfo && window.__ptShieldInfo().projects.includes(999998))'),
-      second.webContents.executeJavaScript('!!(window.__ptShieldInfo && window.__ptShieldInfo().projects.includes(999998))')
+      windows.siteContentsOf(first).executeJavaScript('!!(window.__ptShieldInfo && window.__ptShieldInfo().projects.includes(999998))'),
+      windows.siteContentsOf(second).executeJavaScript('!!(window.__ptShieldInfo && window.__ptShieldInfo().projects.includes(999998))')
     ])
     second.close()
     store.removeProject(999998)
@@ -490,9 +490,9 @@ async function run() {
       'window.__ptSelfPluginMiss = "ran";'
     ].join('\n'))
     const second = windows.createSiteWindow({ url: 'https://paratranz.cn/projects' })
-    await waitFinishLoad(second.webContents)
+    await waitFinishLoad(windows.siteContentsOf(second))
     await sleep(2500)
-    const r = await second.webContents.executeJavaScript('JSON.stringify({hit: String(window.__ptSelfPlugin || "absent"), miss: String(window.__ptSelfPluginMiss || "absent"), boot: window.__ptBootError || null})').then((s) => JSON.parse(s))
+    const r = await windows.siteContentsOf(second).executeJavaScript('JSON.stringify({hit: String(window.__ptSelfPlugin || "absent"), miss: String(window.__ptSelfPluginMiss || "absent"), boot: window.__ptBootError || null})').then((s) => JSON.parse(s))
     second.close()
     fs.unlinkSync(hit)
     fs.unlinkSync(miss)

@@ -20,14 +20,16 @@ function accountLabel(account) {
 function currentPageTarget(win) {
   const target = win && !win.isDestroyed() ? win : windows.activeSiteWindow()
   if (!target) return null
-  const hit = pure.targetOfUrl(target.webContents.getURL())
+  const siteWc = windows.siteContentsOf(target)
+  if (!siteWc) return null
+  const hit = pure.targetOfUrl(siteWc.getURL())
   if (!hit) return null
-  const entry = windows.registry.get(target.webContents.id)
+  const entry = windows.registry.get(siteWc.id)
   return {
     kind: hit.kind,
     id: hit.id,
     title: target.getTitle(),
-    url: target.webContents.getURL(),
+    url: siteWc.getURL(),
     account: entry ? entry.account : 'default'
   }
 }
@@ -134,13 +136,18 @@ function toolbarTemplate(win) {
     click: () => {
       if (!win || win.isDestroyed()) return
       // 注入引擎占用了 CDP 会话，开 DevTools 前必须先让出，否则会打不开
-      require('./injector').detachForDevTools(win.webContents)
-      win.webContents.toggleDevTools()
+      const siteWc = windows.siteContentsOf(win)
+      if (!siteWc) return
+      require('./injector').detachForDevTools(siteWc)
+      siteWc.toggleDevTools()
     }
   })
   items.push({
     label: '在浏览器中打开',
-    click: () => shell.openExternal(win && !win.isDestroyed() ? win.webContents.getURL() : 'https://paratranz.cn/')
+    click: () => {
+      const siteWc = windows.siteContentsOf(win)
+      shell.openExternal(siteWc ? siteWc.getURL() : 'https://paratranz.cn/')
+    }
   })
 
   items.push({ type: 'separator' })
@@ -161,7 +168,9 @@ function popupForToolbar(win) {
 // 浏览器本来该有的操作（导航、复制粘贴、链接、图片、检查）。
 function pageContextMenu(win, params) {
   if (!win || win.isDestroyed()) return
-  const wc = win.webContents
+  // 站点跑在 WebContentsView 里，窗口自己的 webContents 是顶栏
+  const wc = windows.siteContentsOf(win)
+  if (!wc) return
   const p = params || {}
   const items = []
   const sep = () => {
@@ -277,10 +286,10 @@ function installAppMenu() {
           label: '开发者工具',
           accelerator: 'CmdOrCtrl+Alt+I',
           click: (item, win) => {
-            if (win) {
-              require('./injector').detachForDevTools(win.webContents)
-              win.webContents.toggleDevTools()
-            }
+            const siteWc = win ? windows.siteContentsOf(win) : null
+            if (!siteWc) return
+            require('./injector').detachForDevTools(siteWc)
+            siteWc.toggleDevTools()
           }
         },
         { type: 'separator' },

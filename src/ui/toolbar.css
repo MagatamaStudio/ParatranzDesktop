@@ -1,0 +1,67 @@
+/* 顶栏。它占的就是窗口最上面 34px 那块，下面全部留给站点视图。 */
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #f4f5f7;
+  font: 0/0 a;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #333;
+}
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-bottom: 1px solid rgba(0, 0, 0, .14);
+}
+
+button {
+  all: unset;
+  box-sizing: border-box;
+  width: 28px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  cursor: pointer;
+  color: #333;
+}
+
+button:hover { background: rgba(0, 0, 0, .09); }
+button:active { background: rgba(0, 0, 0, .16); }
+button[disabled] { opacity: .3; cursor: default; background: transparent; }
+
+svg { width: 15px; height: 15px; display: block; }
+
+.sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 3px;
+  background: rgba(0, 0, 0, .16);
+}
+
+/* 拖动窗口：中间那片空白当标题栏用 */
+.drag {
+  flex: 1;
+  align-self: stretch;
+  -webkit-app-region: drag;
+}
+
+.menu { margin-right: 2px; }
+
+@media (prefers-color-scheme: dark) {
+  html, body { background: #1f2124; color: #d7d9de; }
+  #bar { border-bottom-color: rgba(255, 255, 255, .12); }
+  button { color: #d7d9de; }
+  button:hover { background: rgba(255, 255, 255, .1); }
+  button:active { background: rgba(255, 255, 255, .18); }
+  .sep { background: rgba(255, 255, 255, .18); }
+}

@@ -1,15 +1,24 @@
 'use strict'
 
 const path = require('path')
-const { BrowserWindow, ipcMain, dialog, session, webContents } = require('electron')
+const { BrowserWindow, ipcMain, dialog, session, webContents, WebContentsView } = require('electron')
 const pure = require('../shared/pure')
 const injector = require('./injector')
 const store = require('./store')
 
 const SITE = 'https://paratranz.cn/'
 const PRELOAD = path.join(__dirname, '..', 'preload', 'shield.js')
+const TOOLBAR_PRELOAD = path.join(__dirname, '..', 'preload', 'toolbar.js')
+const TOOLBAR_PAGE = path.join(__dirname, '..', 'ui', 'toolbar.html')
 
+// 顶栏高度。站点放在它下面的 WebContentsView 里，所以页面的 100vh
+// 天然等于「窗口高度 − 顶栏高度」，不需要给 body 加 padding 去凑。
+const NAV_HEIGHT = 34
+
+// 站点内容按 webContents.id 登记；窗口另存一份反查表，因为窗口自己的
+// webContents 现在是顶栏，不是站点。
 const registry = new Map()
+const byWindow = new Map()
 let focusedAccount = 'default'
 
 function partitionFor(account) {
@@ -76,14 +85,28 @@ function createSiteWindow(options) {
   const opts = options || {}
   const account = opts.account || 'default'
   focusedAccount = account
+
+  // 顶栏不走「往页面里塞一条固定条、再把内容整体下移」那种做法 ——
+  // 那样 100vh 仍然等于整个窗口高度，页面底部会被顶出可视区
+  // （实测视口 907、main 底边 938，分页条底部 923 被切掉）。
+  // 这里让顶栏占住窗口自己的 webContents，站点放进一个 WebContentsView，
+  // 视口天然就是「窗口高度 − 顶栏高度」，一条 CSS 补丁都不用。
   const win = new BrowserWindow({
     width: 1280,
     height: 860,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#f4f5f7',
     title: 'Paratranz',
-    // 原生菜单栏让位给页面顶部那条工具条（后退/前进/刷新/主页 + 菜单），
-    // 菜单本身还在，Alt 可以唤出，工具条右端的按钮也会弹同一份。
     autoHideMenuBar: true,
+    webPreferences: {
+      preload: TOOLBAR_PRELOAD,
+      contextIsolation: true,
+      sandbox: false,
+      nodeIntegration: false,
+      devTools: true
+    }
+  })
+
+  const view = new WebContentsView({
     webPreferences: {
       preload: PRELOAD,
       partition: partitionFor(account),
@@ -94,21 +117,41 @@ function createSiteWindow(options) {
       devTools: true
     }
   })
+  win.contentView.addChildView(view)
 
-  const entry = { win: win, account: account, kind: 'site' }
-  registry.set(win.webContents.id, entry)
+  const wc = view.webContents
+  const entry = { win: win, view: view, wc: wc, account: account, kind: 'site' }
+  registry.set(wc.id, entry)
+  byWindow.set(win, entry)
+
+  // 窗口尺寸一变就把站点视图重新铺一遍，顶栏高度始终留给窗口自己
+  const layout = () => {
+    if (win.isDestroyed() || wc.isDestroyed()) return
+    const b = win.getContentBounds()
+    view.setBounds({
+      x: 0,
+      y: NAV_HEIGHT,
+      width: Math.max(0, b.width),
+      height: Math.max(0, b.height - NAV_HEIGHT)
+    })
+  }
+  layout()
+  win.on('resize', layout)
+  win.on('maximize', layout)
+  win.on('unmaximize', layout)
+  win.on('enter-full-screen', layout)
+  win.on('leave-full-screen', layout)
 
   const ses = sessionFor(account)
   installNetworkBackstop(ses)
   applyContextGuard(ses)
 
-  const wcId = win.webContents.id
-  win.webContents.on('did-finish-load', () => {
-    injector.pushRules(win.webContents, rulesState())
-    injector.upgradeCdp(win.webContents, rulesState())
+  wc.on('did-finish-load', () => {
+    injector.pushRules(wc, rulesState())
+    injector.upgradeCdp(wc, rulesState())
   })
-  win.webContents.on('dom-ready', () => pushNavState(win.webContents))
-  win.webContents.on('did-navigate', () => pushNavState(win.webContents))
+  wc.on('dom-ready', () => pushNavState(wc))
+  wc.on('did-navigate', () => pushNavState(wc))
   win.on('focus', () => { focusedAccount = account })
   win.on('close', (e) => {
     if (quitting) return
@@ -119,24 +162,36 @@ function createSiteWindow(options) {
     }
   })
   win.on('closed', () => {
-    registry.delete(wcId)
+    registry.delete(wc.id)
+    byWindow.delete(win)
   })
 
-  guardNavigation(win)
+  guardNavigation(win, wc)
   if (contextMenuHandler) {
-    win.webContents.on('context-menu', (event, params) => contextMenuHandler(win, params))
+    wc.on('context-menu', (event, params) => contextMenuHandler(win, params))
   }
 
+  win.loadFile(TOOLBAR_PAGE)
+
   const target = opts.url || SITE
-  injector.install(win.webContents, rulesState()).then(() => {
-    if (win.isDestroyed()) return
-    win.webContents.loadURL(target)
+  injector.install(wc, rulesState()).then(() => {
+    if (win.isDestroyed() || wc.isDestroyed()) return
+    wc.loadURL(target)
   })
   return win
 }
 
-function guardNavigation(win) {
-  const wc = win.webContents
+// 从窗口反查站点内容 —— 窗口自己的 webContents 给了顶栏，不是站点。
+function siteContentsOf(win) {
+  if (!win || win.isDestroyed()) return null
+  const entry = byWindow.get(win)
+  if (entry && entry.wc && !entry.wc.isDestroyed()) return entry.wc
+  // 兜底：不是 createSiteWindow 建的窗口（测试桩、或登记之前的一瞬间）
+  // 就退回它自己的 webContents。正常运行下这个分支不会走到。
+  return win.webContents || null
+}
+
+function guardNavigation(win, wc) {
   const denyIfBlocked = (rawUrl, retry) => {
     const hit = pure.urlTargetsBlockedProject(currentRules, rawUrl)
     if (!hit) return false
@@ -211,14 +266,18 @@ function liveSiteWindows() {
 function activeSiteWindow() {
   const focused = BrowserWindow.getFocusedWindow()
   if (focused && !focused.isDestroyed()) {
-    const entry = registry.get(focused.webContents.id)
+    const entry = byWindow.get(focused)
     if (entry && entry.kind === 'site') return focused
   }
   for (const entry of registry.values()) {
     if (entry && entry.kind === 'site' && entry.account === focusedAccount && entry.win && !entry.win.isDestroyed()) return entry.win
   }
-  const list = siteContents()
-  return list.length ? list[0].getBrowserWindow() : null
+  // 退回到第一个活着的站点窗口。这里不能再用 wc.getBrowserWindow() ——
+  // 站点跑在 WebContentsView 里，那个方法拿不到宿主窗口。
+  for (const entry of registry.values()) {
+    if (entry && entry.kind === 'site' && entry.win && !entry.win.isDestroyed()) return entry.win
+  }
+  return null
 }
 
 function windowsFor(account) {
@@ -239,7 +298,9 @@ function registerIpc() {
     require('./menu').popupForToolbar(win)
   })
   ipcMain.on('nav:action', (event, action) => {
-    const wc = event.sender
+    // 这个 IPC 现在来自顶栏（窗口自己的 webContents），要转给下面的站点视图
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const wc = siteContentsOf(win)
     if (!wc || wc.isDestroyed()) return
     // 站点是 SPA，大部分前进后退只是同文档 history，Electron 的
     // navigationHistory 看不到这类记录，交给页面自己的 history 执行。
@@ -250,9 +311,14 @@ function registerIpc() {
   })
 }
 
+// 导航按钮的可用状态推给顶栏（窗口自己的 webContents），不是推给站点。
 function pushNavState(wc) {
   if (!wc || wc.isDestroyed()) return
-  wc.send('nav:state', {
+  const entry = registry.get(wc.id)
+  if (!entry || !entry.win || entry.win.isDestroyed()) return
+  const bar = entry.win.webContents
+  if (!bar || bar.isDestroyed()) return
+  bar.send('nav:state', {
     canGoBack: wc.navigationHistory.canGoBack(),
     canGoForward: wc.navigationHistory.canGoForward()
   })
@@ -307,7 +373,9 @@ module.exports = {
   registerIpc,
   createSiteWindow,
   siteContents,
+  siteContentsOf,
   liveSiteWindows,
+  NAV_HEIGHT,
   windowsFor,
   activeSiteWindow,
   applyRules,
