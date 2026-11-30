@@ -117,6 +117,7 @@ function renderUnsloth() {
   if ($('unslothTrimPunct')) $('unslothTrimPunct').checked = u.trimPunct !== false
   if ($('unslothKeepWidth')) $('unslothKeepWidth').checked = u.keepWidth !== false
   if ($('unslothKeepHalfPunct')) $('unslothKeepHalfPunct').checked = u.keepHalfPunct === true
+  if ($('unslothAllowLan')) $('unslothAllowLan').checked = u.allowLan === true
   if ($('unslothPort')) $('unslothPort').value = u.port ? String(u.port) : ''
   renderRules()
 }
@@ -264,6 +265,7 @@ function saveUnsloth(patch) {
     trimPunct: $('unslothTrimPunct') ? $('unslothTrimPunct').checked : true,
     keepWidth: $('unslothKeepWidth') ? $('unslothKeepWidth').checked : true,
     keepHalfPunct: $('unslothKeepHalfPunct') ? $('unslothKeepHalfPunct').checked : false,
+    allowLan: $('unslothAllowLan') ? $('unslothAllowLan').checked : false,
     port: portText
   }, patch || {}).then((next) => {
     if (next) { snap = next; apply() }
@@ -273,6 +275,75 @@ function saveUnsloth(patch) {
 }
 
 
+// ---------------- 共享给局域网 ----------------
+let lanState = null
+
+function renderLanShare(res) {
+  if (!res) return
+  lanState = res
+  const cfg = res.settings || {}
+  const st = res.status || {}
+  if ($('lanShareOn')) $('lanShareOn').checked = cfg.enabled === true
+  if ($('lanSharePort')) $('lanSharePort').value = String(cfg.port || 8889)
+  if ($('lanShareAddr')) $('lanShareAddr').value = st.address || ''
+
+  const line = $('lanShareState')
+  if (line) {
+    if (!cfg.enabled) line.textContent = '未开启'
+    else if (st.error) line.textContent = st.error
+    else if (st.running) line.textContent = '正在监听 ' + st.listenHost + ':' + st.listenPort +
+      '（当前连接 ' + (st.active || 0) + '，累计 ' + (st.total || 0) + '）'
+    else line.textContent = '已开启但没在监听'
+  }
+}
+
+function refreshLanShare() {
+  return api.lanShareGet().then(renderLanShare)
+}
+
+function saveLanShare(patch) {
+  const body = Object.assign({
+    enabled: $('lanShareOn') ? $('lanShareOn').checked : false,
+    port: $('lanSharePort') ? Number($('lanSharePort').value) || 8889 : 8889
+  }, patch || {})
+  return api.lanShareSet(body).then((res) => {
+    renderLanShare({ settings: res.settings, status: res.status, command: res.command })
+    status(body.enabled ? '共享已开启' : '共享已关闭')
+    return res
+  })
+}
+
+function wireLanShare() {
+  if (!$('lanShareOn')) return
+  $('lanShareOn').addEventListener('change', () => saveLanShare({}))
+  $('lanSharePort').addEventListener('change', () => saveLanShare({}))
+  $('lanShareCopy').addEventListener('click', () => {
+    const addr = $('lanShareAddr').value
+    if (!addr) {
+      status('先开启共享')
+      return
+    }
+    try {
+      navigator.clipboard.writeText(addr)
+      status('地址已复制')
+    } catch (e) {
+      $('lanShareAddr').select()
+      status('按 Ctrl+C 复制')
+    }
+  })
+  $('lanShareFirewall').addEventListener('click', () => {
+    const port = $('lanSharePort') ? Number($('lanSharePort').value) || 8889 : 8889
+    status('正在申请防火墙权限…')
+    api.lanShareFirewall(port).then((res) => {
+      status(res && res.ok ? '防火墙已放行端口 ' + port : ((res && res.error) || '放行失败'))
+    })
+  })
+  refreshLanShare().catch(() => {})
+  // 连接数会变，隔几秒刷一次
+  setInterval(() => {
+    if ($('lanShareOn') && $('lanShareOn').checked) refreshLanShare().catch(() => {})
+  }, 3000)
+}
 function wireRules() {
   if ($('ruleAdd')) {
     $('ruleAdd').addEventListener('click', () => {
@@ -521,8 +592,10 @@ function wire() {
     if ($('unslothTrimPunct')) $('unslothTrimPunct').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothKeepWidth')) $('unslothKeepWidth').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothKeepHalfPunct')) $('unslothKeepHalfPunct').addEventListener('change', () => saveUnsloth({}))
+    if ($('unslothAllowLan')) $('unslothAllowLan').addEventListener('change', () => saveUnsloth({}))
     if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
     wireRules()
+  wireLanShare()
   }
   if (hasLocalModel) $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')

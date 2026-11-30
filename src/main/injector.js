@@ -26,7 +26,7 @@ function randomToken() {
 function localModelPayload() {
   try {
     const cfg = require('./unsloth').settings()
-    return { enabled: cfg.enabled, resolveNames: cfg.resolveNames === true }
+    return { enabled: cfg.enabled, resolveNames: cfg.resolveNames === true, allowLan: cfg.allowLan === true }
   } catch (e) {
     log('读取本机模型配置失败：', String(e && e.message ? e.message : e))
     return null

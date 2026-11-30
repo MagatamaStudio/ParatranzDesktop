@@ -16,6 +16,7 @@ module.exports = function localModelClient(config) {
   const w = config.win || globalThis
   const cfg = config.config || {}
   let enabled = cfg.enabled !== false
+  let allowLan = cfg.allowLan === true
   const stats = { rewritten: 0, failed: 0, lastPath: '' }
 
   // 与 src/shared/unsloth.js 的 rewriteTarget 同一套判定，test/localmodel.js 会对两边
@@ -28,6 +29,27 @@ module.exports = function localModelClient(config) {
     return false
   }
 
+  // 私有网段：10/8、172.16/12、192.168/16。只认点分四段。
+  function isPrivate(hostname) {
+    const h = String(hostname || '').trim()
+    const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h)
+    if (!m) return false
+    const a = Number(m[1]), b = Number(m[2]), c = Number(m[3]), d = Number(m[4])
+    if (a > 255 || b > 255 || c > 255 || d > 255) return false
+    if (d === 0 || d === 255) return false
+    if (a === 10) return true
+    if (a === 172 && b >= 16 && b <= 31) return true
+    if (a === 192 && b === 168) return true
+    return false
+  }
+
+  function normalizeHost(hostname) {
+    const h = String(hostname || '').toLowerCase()
+    if (h === 'localhost' || h === '127.0.0.1') return '127.0.0.1'
+    if (h === '::1' || h === '[::1]') return '::1'
+    return h
+  }
+
   function parse(raw, base) {
     try {
       return base ? new w.URL(String(raw), base) : new w.URL(String(raw))
@@ -36,18 +58,26 @@ module.exports = function localModelClient(config) {
     }
   }
 
-  // 需要截走就返回 { port, path }，否则 null
+  // 需要截走就返回 { host, port, path }，否则 null
   //
   // 协议不限：填 https://127.0.0.1 会 TLS 握手失败，填 http://127.0.0.1 会被判混合内容，
-  // 两条路都得从页面里换通道出去。判据只有「loopback + 显式端口」。
+  // 两条路都得从页面里换通道出去。判据是「回环 + 显式端口」，
+  // 开了 allowLan 再额外认私有网段。
   function rewriteTarget(raw) {
     if (!enabled) return null
     const u = parse(raw, w.location && w.location.href)
     if (!u) return null
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-    if (!isLoopback(u.hostname)) return null
     if (!u.port) return null
-    return { port: Number(u.port), path: (u.pathname || '/') + (u.search || '') }
+    if (!isLoopback(u.hostname)) {
+      if (!allowLan) return null
+      if (!isPrivate(u.hostname)) return null
+    }
+    return {
+      host: normalizeHost(u.hostname),
+      port: Number(u.port),
+      path: (u.pathname || '/') + (u.search || '')
+    }
   }
 
   function headersToObject(src) {
@@ -173,6 +203,7 @@ module.exports = function localModelClient(config) {
           channel: 'pt-localmodel-request',
           id: id,
           method: payload.method || 'GET',
+          host: payload.host,
           port: payload.port,
           path: payload.path,
           headers: payload.headers || {},
@@ -218,6 +249,7 @@ module.exports = function localModelClient(config) {
 
       return call({
         method: method,
+        host: target.host,
         port: target.port,
         path: target.path,
         headers: cleanHeaders((init && init.headers) || (input && input.headers)),
@@ -264,7 +296,7 @@ module.exports = function localModelClient(config) {
       define('open', function (method, url) {
         const target = rewriteTarget(url)
         plan = target
-          ? { method: String(method || 'GET').toUpperCase(), port: target.port, path: target.path, headers: {} }
+          ? { method: String(method || 'GET').toUpperCase(), host: target.host, port: target.port, path: target.path, headers: {} }
           : null
         if (!plan) return nativeOpen.apply(xhr, arguments)
         // 仍然调原生 open，让 readyState 之类的内部状态保持合法；send 时才真正拦
@@ -296,6 +328,7 @@ module.exports = function localModelClient(config) {
 
         call({
           method: current.method,
+          host: current.host,
           port: current.port,
           path: current.path,
           headers: cleanHeaders(current.headers),
@@ -351,6 +384,7 @@ module.exports = function localModelClient(config) {
   function apply(next) {
     if (next && typeof next === 'object') {
       if (next.enabled !== undefined) enabled = next.enabled !== false
+      if (next.allowLan !== undefined) allowLan = next.allowLan === true
       if (next.resolveNames !== undefined) {
         const was = cfg.resolveNames === true
         cfg.resolveNames = next.resolveNames === true

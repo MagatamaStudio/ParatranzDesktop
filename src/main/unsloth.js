@@ -144,7 +144,7 @@ function buildSseReply(content, model) {
     'data: [DONE]\n\n'
 }
 
-function postUpstream(port, path, headers, bodyText) {
+function postUpstream(host, port, path, headers, bodyText) {
   return new Promise((resolve, reject) => {
     const h = Object.assign({}, headers)
     delete h['content-length']
@@ -152,7 +152,7 @@ function postUpstream(port, path, headers, bodyText) {
     let req
     try {
       req = http.request({
-        hostname: '127.0.0.1', port: port, path: path, method: 'POST', headers: h
+        hostname: host, port: port, path: path, method: 'POST', headers: h
       }, (res) => {
         res.setEncoding('utf8')
         let t = ''
@@ -239,14 +239,14 @@ function stitch(segments, translations) {
   }).join('')
 }
 
-async function forwardSplit(sender, id, msg, path, port, headers, body, cfg, plan) {
+async function forwardSplit(sender, id, msg, path, host, port, headers, body, cfg, plan) {
   const done = (payload) => reply(sender, RES, Object.assign({ id: id }, payload))
 
   try {
     let translations = null
 
     if (plan.texts.length === 1) {
-      const r = await postUpstream(port, path, headers, withUserContent(plan.json, plan.userIndex, plan.texts[0], true))
+      const r = await postUpstream(host, port, path, headers, withUserContent(plan.json, plan.userIndex, plan.texts[0], true))
       if (r.status >= 400) throw new Error('上游返回 ' + r.status)
       const content = extractContent(r.text)
       if (!content) throw new Error('上游没有给出译文')
@@ -254,7 +254,7 @@ async function forwardSplit(sender, id, msg, path, port, headers, body, cfg, pla
     } else {
       // 多段：用换行隔开一次送过去，回来必须还是那么多行，否则宁可整句重来
       const joined = plan.texts.join('\n')
-      const r = await postUpstream(port, path, headers, withUserContent(plan.json, plan.userIndex, joined, true))
+      const r = await postUpstream(host, port, path, headers, withUserContent(plan.json, plan.userIndex, joined, true))
       if (r.status >= 400) throw new Error('上游返回 ' + r.status)
       const content = extractContent(r.text).replace(/\r\n/g, '\n')
       const parts = content.split('\n').map((s) => s.trim()).filter((s) => s !== '')
@@ -290,7 +290,7 @@ async function forwardSplit(sender, id, msg, path, port, headers, body, cfg, pla
   } catch (e) {
     // 分段失败就把整句原样再发一次 —— 宁可退化成整句翻译，也不能让用户拿不到结果
     console.log('[本机模型] 分段翻译失败，退回整句：' + (e && e.message ? e.message : e))
-    forwardPlain(sender, id, msg, path, port, headers, body)
+    forwardPlain(sender, id, msg, path, host, port, headers, body)
   }
 }
 
@@ -304,15 +304,25 @@ function forward(sender, msg) {
     return reply(sender, RES, { id: id, error: '端口不合法：' + msg.port })
   }
 
+  // 页面报上来的 host 不可信（页面脚本能伪造 postMessage），主进程再验一次。
+  // 默认只允许回环，开了 allowLan 才允许私有网段。
+  const cfg = settings()
+  const host = shared.validateUpstreamHost(msg && msg.host, cfg.allowLan === true)
+  if (!host) {
+    return reply(sender, RES, {
+      id: id,
+      error: '不允许转发到 ' + ((msg && msg.host) || '（空地址）') + '。要连局域网内的模型，请在设置里打开「允许连接局域网」'
+    })
+  }
+
   const headers = Object.assign({}, msg.headers || {})
-  headers.host = '127.0.0.1:' + port
+  headers.host = host + ':' + port
   headers['accept-encoding'] = 'identity'
   delete headers['content-length']
 
   let body = msg.body
   if (body != null && typeof body !== 'string') body = String(body)
 
-  const cfg = settings()
   const isChat = isChatPath(path)
 
   // 复读修正：只改 system 和 repetition_penalty
@@ -327,10 +337,10 @@ function forward(sender, msg) {
   // 翻译范围规则：命中就只把捕获组送上去，回来再拼
   if (body && isChat) {
     const plan = planSplit(body, cfg, msg && msg.projectId)
-    if (plan) return forwardSplit(sender, id, msg, path, port, headers, body, cfg, plan)
+    if (plan) return forwardSplit(sender, id, msg, path, host, port, headers, body, cfg, plan)
   }
 
-  forwardPlain(sender, id, msg, path, port, headers, body)
+  forwardPlain(sender, id, msg, path, host, port, headers, body)
 }
 
 // 整句模式下也把结尾标点对齐一下。
@@ -364,7 +374,7 @@ function fixPlainResponse(text, sourceUser, cfg) {
   return buildSseReply(fixed, null)
 }
 
-function forwardPlain(sender, id, msg, path, port, headers, body) {
+function forwardPlain(sender, id, msg, path, host, port, headers, body) {
   let finished = false
   let acc = ''
   // 整句模式下要拿源文来对齐结尾标点
@@ -385,7 +395,7 @@ function forwardPlain(sender, id, msg, path, port, headers, body) {
   let req
   try {
     req = http.request({
-      hostname: '127.0.0.1',
+      hostname: host,
       port: port,
       path: path,
       method: String(msg.method || 'GET').toUpperCase(),
@@ -410,7 +420,7 @@ function forwardPlain(sender, id, msg, path, port, headers, body) {
   }
 
   req.on('error', (e) => done({
-    error: '连接 127.0.0.1:' + port + ' 失败（' + (e.code || e.message) + '）。本机模型服务开着吗？端口填对了吗？'
+    error: '连接 ' + host + ':' + port + ' 失败（' + (e.code || e.message) + '）。本机模型服务开着吗？端口填对了吗？'
   }))
   req.setTimeout(0)
 

@@ -30,7 +30,14 @@ const DEFAULT_DOC = {
       keepWidth: true,
       // 源文用半角标点时，译文也别升成全角。默认关：中文排版里全角是常规写法
       keepHalfPunct: false,
+      // 允许转发到局域网私有地址，默认关：打开等于给页面一条通往内网的通道
+      allowLan: false,
       rules: []
+    },
+    // 把本机模型共享给局域网里的设备（手机）。默认关 —— 开了等于对同网段开放
+    lanShare: {
+      enabled: false,
+      port: 8889
     }
   }
 }
@@ -38,6 +45,15 @@ const DEFAULT_DOC = {
 const DEFAULT_UNSLOTH = DEFAULT_DOC.settings.unsloth
 
 // 老版本升级上来的设置里没有 unsloth 这一块，逐字段补默认值
+function normalizeLanShare(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {}
+  const port = Number(src.port)
+  return {
+    enabled: src.enabled === true,
+    port: Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : 8889
+  }
+}
+
 function normalizeUnsloth(raw) {
   const src = raw && typeof raw === 'object' ? raw : {}
   const port = Number(src.port)
@@ -51,6 +67,7 @@ function normalizeUnsloth(raw) {
     // 源文用全角写的字母数字，译文也保持全角（固定宽度文本框里会错位）
     keepWidth: src.keepWidth !== false,
     keepHalfPunct: src.keepHalfPunct === true,
+    allowLan: src.allowLan === true,
     rules: rulesMod.normalizeRules(src.rules)
   }
 }
@@ -86,7 +103,8 @@ function load() {
         users: (raw.blocklist && raw.blocklist.users) || []
       },
       settings: Object.assign({}, DEFAULT_DOC.settings, raw.settings || {}, {
-        unsloth: normalizeUnsloth(raw.settings && raw.settings.unsloth)
+        unsloth: normalizeUnsloth(raw.settings && raw.settings.unsloth),
+        lanShare: normalizeLanShare(raw.settings && raw.settings.lanShare)
       })
     }
   } catch (e) {
@@ -221,6 +239,9 @@ function updateSettings(patch) {
   // unsloth 是嵌套对象：先和旧值合并再归一化，只传一半时不能把其余字段抹成默认
   if (next.unsloth) {
     next.unsloth = normalizeUnsloth(Object.assign({}, doc.settings.unsloth, next.unsloth))
+  }
+  if (next.lanShare) {
+    next.lanShare = normalizeLanShare(Object.assign({}, doc.settings.lanShare, next.lanShare))
   }
   doc.settings = Object.assign({}, doc.settings, next)
   save()

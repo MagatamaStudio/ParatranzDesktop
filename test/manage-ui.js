@@ -155,6 +155,18 @@ const ptManage = {
   unslothPreview(payload) {
     return Promise.resolve({ matched: true, rows: [{ text: String(payload && payload.text || ''), translate: true }], toTranslate: '' })
   },
+  lanShareGet() {
+    return Promise.resolve({
+      settings: { enabled: false, port: 8889 },
+      status: { running: false, address: '', listenHost: '', listenPort: 0, active: 0, total: 0, error: null },
+      command: 'netsh advfirewall firewall add rule name="ParatranzDesktop LAN 8889" dir=in action=allow protocol=TCP localport=8889'
+    })
+  },
+  lanShareSet(patch) {
+    const next = Object.assign({ enabled: false, port: 8889 }, patch || {})
+    return Promise.resolve({ settings: next, status: { running: false, address: '', active: 0, total: 0, error: null }, command: '' })
+  },
+  lanShareFirewall() { return Promise.resolve({ ok: true, rule: 'x' }) },
   openWiki() { return Promise.resolve() },
   onChanged() {}
 }
@@ -176,6 +188,8 @@ const sandbox = {
   console: { log() {}, warn() {}, error() {} },
   setTimeout: setTimeout,
   clearTimeout: clearTimeout,
+  setInterval: setInterval,
+  clearInterval: clearInterval,
   Promise: Promise,
   JSON: JSON,
   Object: Object,

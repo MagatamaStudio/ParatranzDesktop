@@ -119,6 +119,32 @@ function registerManageIpc() {
     return store.snapshot()
   })
 
+  // ---- 共享给局域网 ----
+  ipcMain.handle('lanshare:get', () => {
+    const snap = store.snapshot()
+    const cfg = snap.settings.lanShare || {}
+    const share = require('./lanshare')
+    return {
+      settings: cfg,
+      status: share.status(),
+      command: share.firewallCommand(cfg.port)
+    }
+  })
+
+  ipcMain.handle('lanshare:set', async (e, patch) => {
+    store.updateSettings({ lanShare: patch || {} })
+    const snap = store.snapshot()
+    const cfg = snap.settings.lanShare
+    const share = require('./lanshare')
+    if (cfg.enabled) {
+      await share.start({ port: cfg.port, targetPort: (snap.settings.unsloth || {}).port || 8888 })
+    } else {
+      share.stop()
+    }
+    return { settings: store.snapshot().settings.lanShare, status: share.status(), command: share.firewallCommand(cfg.port) }
+  })
+
+  ipcMain.handle('lanshare:firewall', (e, port) => require('./lanshare').ensureFirewall(port))
   ipcMain.handle('login:token', (e, msg) => require('./login').loginWithToken((msg && msg.account) || 'default', msg && msg.token))
   ipcMain.handle('login:whoami', (e, account) => require('./login').whoami(account || 'default'))
   ipcMain.handle('login:open-token-page', () => require('./login').openTokenPage())

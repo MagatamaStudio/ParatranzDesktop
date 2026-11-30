@@ -186,7 +186,7 @@ async function main() {
   received.length = 0
   let sender = fakeSender()
   let sent = await fire({
-    id: 'r1', method: 'POST', port: port, path: '/v1/chat/completions',
+    id: 'r1', method: 'POST', host: '127.0.0.1', port: port, path: '/v1/chat/completions',
     headers: { 'content-type': 'application/json' }, body: rawBody
   }, sender)
 
@@ -210,7 +210,7 @@ async function main() {
   received.length = 0
   sender = fakeSender()
   sent = await fire({
-    id: 'r2', method: 'POST', port: port, path: '/v1/chat/completions',
+    id: 'r2', method: 'POST', host: '127.0.0.1', port: port, path: '/v1/chat/completions',
     headers: { 'content-type': 'application/json' }, body: rawBody
   }, sender)
 
@@ -243,7 +243,7 @@ async function main() {
   sender = fakeSender()
   const modelsBody = JSON.stringify({ model: 'm', input: 'x' })
   await fire({
-    id: 'r3', method: 'POST', port: port, path: '/v1/embeddings',
+    id: 'r3', method: 'POST', host: '127.0.0.1', port: port, path: '/v1/embeddings',
     headers: { 'content-type': 'application/json' }, body: modelsBody
   }, sender)
   check('非 chat 端点：服务端收到 1 个请求', received.length, 1)

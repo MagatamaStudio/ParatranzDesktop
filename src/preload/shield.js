@@ -16,6 +16,7 @@ window.addEventListener('message', (e) => {
     ipcRenderer.send('unsloth:request', {
       id: e.data.id,
       method: e.data.method,
+      host: e.data.host,
       port: e.data.port,
       path: e.data.path,
       headers: e.data.headers,
