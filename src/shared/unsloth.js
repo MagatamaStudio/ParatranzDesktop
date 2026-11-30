@@ -25,8 +25,6 @@ function normalizeConfig(patch) {
     trimPunct: src.trimPunct !== false,
     keepWidth: src.keepWidth !== false,
     keepHalfPunct: src.keepHalfPunct === true,
-    // 允许转发到局域网里的私有地址（手机连同一局域网上的电脑时用）。默认关
-    allowLan: src.allowLan === true,
     // 规则要跟着带过来：主进程判定分段翻译时全靠它
     rules: rulesMod.normalizeRules(src.rules)
   }
@@ -48,8 +46,7 @@ function buildSavePatch(form, extra) {
     resolveNames: f.resolveNames === true,
     trimPunct: f.trimPunct !== false,
     keepWidth: f.keepWidth !== false,
-    keepHalfPunct: f.keepHalfPunct === true,
-    allowLan: f.allowLan === true
+    keepHalfPunct: f.keepHalfPunct === true
   }
   const port = Number(f.port)
   if (Number.isFinite(port) && port > 0 && port < 65536) out.port = Math.floor(port)
@@ -72,74 +69,25 @@ function isLoopbackHost(hostname) {
 }
 
 /**
- * 私有网段：10/8、172.16/12、192.168/16。
- *
- * 只认点分四段。169.254（自动私有地址）、100.64（运营商级 NAT）这些不算 ——
- * 它们不是「用户自己那台机器」，放进来只是白扩一圈攻击面。
- */
-function isPrivateHost(hostname) {
-  const h = String(hostname || '').trim()
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h)
-  if (!m) return false
-  const a = Number(m[1])
-  const b = Number(m[2])
-  const c = Number(m[3])
-  const d = Number(m[4])
-  if (a > 255 || b > 255 || c > 255 || d > 255) return false
-  // 网络地址和广播地址不是能连的主机
-  if (d === 0 || d === 255) return false
-  if (a === 10) return true
-  if (a === 172 && b >= 16 && b <= 31) return true
-  if (a === 192 && b === 168) return true
-  return false
-}
-
-function normalizeHost(hostname) {
-  const h = String(hostname || '').toLowerCase()
-  if (h === 'localhost' || h === '127.0.0.1') return '127.0.0.1'
-  if (h === '::1' || h === '[::1]') return '::1'
-  return h
-}
-
-/**
- * 该截走的地址返回 { host, port, path }，否则返回 null。
- *   http://127.0.0.1:8888/v1/chat/completions   ->  { host:'127.0.0.1', port:8888, path:'/v1/chat/completions' }
- *   https://127.0.0.1:8888/v1/models            ->  { ... }
- *   http://localhost:11434/v1/chat/completions  ->  { host:'127.0.0.1', port:11434, ... }
+ * 该截走的地址返回 { port, path }，否则返回 null。
+ *   http://127.0.0.1:8888/v1/chat/completions   ->  { port: 8888, path: '/v1/chat/completions' }
+ *   https://127.0.0.1:8888/v1/models            ->  { port: 8888, path: '/v1/models' }
+ *   http://localhost:11434/v1/chat/completions  ->  { port: 11434, ... }（别的本机服务也认）
  *   https://api.deepseek.com/...                ->  null（云端照常交给浏览器）
  *   http://127.0.0.1/api/projects               ->  null（没端口，不是模型服务）
- *
- * allowLan 打开时，私有网段（192.168.x.x 这种）也放行 —— 手机连同一局域网里
- * 电脑上的模型就走这条路。默认关。
  */
-function rewriteTarget(rawUrl, allowLan) {
+function rewriteTarget(rawUrl) {
   const u = parseUrl(rawUrl)
   if (!u) return null
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return null
-  // 显式端口是必要条件：不带端口意味着 80/443，模型服务不会挂在那儿，
+  if (!isLoopbackHost(u.hostname)) return null
+  // 显式端口是必要条件：不带端口意味着 80/443，本机模型服务不会挂在那儿，
   // 而且页面里同源的相对地址也长这样，一律放行免得误伤。
   if (!u.port) return null
-  if (!isLoopbackHost(u.hostname)) {
-    if (allowLan !== true) return null
-    if (!isPrivateHost(u.hostname)) return null
-  }
   return {
-    host: normalizeHost(u.hostname),
     port: Number(u.port),
     path: (u.pathname || '/') + (u.search || '')
   }
-}
-
-/**
- * 主进程侧再验一次。页面报上来的 host 不能信 —— 页面脚本可以伪造
- * postMessage，不复查的话等于把主进程变成任意地址的代理。
- */
-function validateUpstreamHost(host, allowLan) {
-  const h = String(host || '').trim()
-  if (!h) return null
-  if (isLoopbackHost(h)) return normalizeHost(h)
-  if (allowLan !== true) return null
-  return isPrivateHost(h) ? h : null
 }
 
 // 转发给本机时要去掉的头：host 由主进程重写，其余是浏览器专属、对本机服务没意义。
@@ -462,9 +410,6 @@ module.exports = {
   normalizeConfig,
   buildSavePatch,
   rewriteTarget,
-  validateUpstreamHost,
-  isPrivateHost,
-  isLoopbackHost,
   cleanHeaders,
   isLoopbackHost,
   extractTargetLang,

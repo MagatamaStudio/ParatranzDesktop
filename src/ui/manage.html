@@ -23,8 +23,6 @@
       <div class="side-title">其他</div>
       <a href="#secPlugins" data-sec="secPlugins">插件</a>
       <a href="#unslothSection" data-sec="unslothSection" id="navUnsloth">本机模型</a>
-      <a href="#secLanShare" data-sec="secLanShare" id="navLanShare">共享给局域网</a>
-      <a href="#secLanClient" data-sec="secLanClient" id="navLanClient">连接电脑上的模型</a>
       <a href="#secBehavior" data-sec="secBehavior">提醒与行为</a>
     </div>
   </nav>
@@ -127,7 +125,6 @@
       <label><input type="checkbox" id="unslothTrimPunct"> 源文没有结尾标点时，去掉译文多出来的</label>
       <label><input type="checkbox" id="unslothKeepWidth"> 源文用全角写的数字 / 字母，译文也保持全角</label>
       <label><input type="checkbox" id="unslothKeepHalfPunct"> 源文用半角标点（! ? , .）时，译文也别升成全角</label>
-      <label><input type="checkbox" id="unslothAllowLan"> 允许连接局域网内的模型服务（192.168.x.x 这类地址）</label>
 
       <h3>翻译范围规则</h3>
       <p class="hint">用正则圈出只该翻译的部分：<b>第 1 个捕获组送翻，其余原样保留</b>。多条按顺序试，第一条命中的生效。都命中不了就整句翻。</p>
@@ -142,57 +139,7 @@
       <div id="rulePreviewOut"></div>
     </section>
 
-    <section id="secLanShare">
-    <h2>共享给局域网</h2>
-    <p class="hint">把本机模型开放给同一 WiFi / 网线下的设备，手机上的同一个客户端就能连。</p>
-
-    <label><input type="checkbox" id="lanShareOn"> 允许局域网设备连接我的模型</label>
-
-    <div class="row">
-      <label for="lanSharePort">监听端口</label>
-      <input type="number" id="lanSharePort" min="1024" max="65535" step="1" size="8">
-    </div>
-
-    <div class="row">
-      <span class="hint" id="lanShareState">未开启</span>
-    </div>
-
-    <div class="row">
-      <input type="text" id="lanShareAddr" readonly size="46" placeholder="开启后这里显示手机可用的地址">
-      <button id="lanShareCopy" class="ghost">复制</button>
-    </div>
-
-    <div class="row">
-      <button id="lanShareFirewall" class="ghost">放行防火墙</button>
-      <span class="hint">会弹 UAC，只影响外部设备能不能连进来</span>
-    </div>
-
-    <p class="hint">只在当前这一张网卡上监听，不会绑到所有网卡。开启后同网段任何设备都能用你的模型，用完记得关。</p>
-  </section>
-  <section id="secLanClient">
-    <h2>连接电脑上的模型</h2>
-    <p class="hint">电脑上的客户端开「共享给局域网」之后，在这里确认能不能连上。</p>
-
-    <div class="row">
-      <label for="lanClientAddr">电脑地址</label>
-      <input type="text" id="lanClientAddr" placeholder="192.168.10.5:8889" size="24">
-      <button id="lanClientTest" class="ghost">测试</button>
-    </div>
-
-    <div class="row">
-      <span class="hint" id="lanClientState">填上电脑的地址再点测试</span>
-    </div>
-
-    <div class="row">
-      <label for="lanClientBase">站点里填这个</label>
-      <input type="text" id="lanClientBase" readonly size="36" placeholder="测试通过后这里显示 Base URL">
-      <button id="lanClientCopy" class="ghost">复制</button>
-    </div>
-
-    <p class="hint">这一步只是确认网络通不通。真正的模型地址要填在站点自己的设置里：个人资料 → AI 服务 → 添加 AI 服务商。</p>
-  </section>
-
-  <section id="secBehavior">
+    <section id="secBehavior">
       <h2>提醒与行为</h2>
       <label><input type="checkbox" id="notifyOn"> 新消息 / 被审核时弹系统通知</label>
       <label>通知轮询间隔

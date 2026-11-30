@@ -64,10 +64,7 @@ class SiteActivity : AppCompatActivity() {
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            // 站点是 https，而局域网里的模型是 http（192.168.x.x:8889）。
-            // 默认策略会把这种请求直接拦掉，表现就是「手机上怎么都连不上本机模型」。
-            // 这里放开混合内容，CORS 由桌面端那个转发器补头解决。
-            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
         }
         CookieManager.getInstance().setAcceptCookie(true)

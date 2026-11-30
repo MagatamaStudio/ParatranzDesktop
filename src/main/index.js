@@ -8,7 +8,6 @@ const menu = require('./menu')
 const tray = require('./tray')
 const notifications = require('./notifications')
 const unsloth = require('./unsloth')
-const lanshare = require('./lanshare')
 
 const gotLock = app.requestSingleInstanceLock()
 
@@ -44,17 +43,6 @@ if (!gotLock) {
 
     windows.createSiteWindow({})
 
-    // 上次退出时共享是开着的，就接着开
-    const lanCfg = store.snapshot().settings.lanShare || {}
-    if (lanCfg.enabled) {
-      lanshare.start({ port: lanCfg.port, targetPort: store.snapshot().settings.unsloth.port })
-        .then((st) => {
-          if (st && st.error) console.warn('[共享] ' + st.error)
-          else if (st && st.running) console.log('[共享] ' + st.address)
-        })
-        .catch(() => {})
-    }
-
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) windows.createSiteWindow({})
     })
@@ -62,7 +50,6 @@ if (!gotLock) {
 
   app.on('before-quit', () => {
     windows.setQuitting(true)
-    lanshare.stop()
     tray.removeShortcuts()
     tray.destroyTray()
   })

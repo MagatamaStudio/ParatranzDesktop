@@ -155,18 +155,6 @@ const ptManage = {
   unslothPreview(payload) {
     return Promise.resolve({ matched: true, rows: [{ text: String(payload && payload.text || ''), translate: true }], toTranslate: '' })
   },
-  lanShareGet() {
-    return Promise.resolve({
-      settings: { enabled: false, port: 8889 },
-      status: { running: false, address: '', listenHost: '', listenPort: 0, active: 0, total: 0, error: null },
-      command: 'netsh advfirewall firewall add rule name="ParatranzDesktop LAN 8889" dir=in action=allow protocol=TCP localport=8889'
-    })
-  },
-  lanShareSet(patch) {
-    const next = Object.assign({ enabled: false, port: 8889 }, patch || {})
-    return Promise.resolve({ settings: next, status: { running: false, address: '', active: 0, total: 0, error: null }, command: '' })
-  },
-  lanShareFirewall() { return Promise.resolve({ ok: true, rule: 'x' }) },
   openWiki() { return Promise.resolve() },
   onChanged() {}
 }
@@ -188,8 +176,6 @@ const sandbox = {
   console: { log() {}, warn() {}, error() {} },
   setTimeout: setTimeout,
   clearTimeout: clearTimeout,
-  setInterval: setInterval,
-  clearInterval: clearInterval,
   Promise: Promise,
   JSON: JSON,
   Object: Object,
@@ -267,13 +253,6 @@ async function main() {
     check('保存的是改后的正则', l2.rules && l2.rules[0] && l2.rules[0].pattern, '「([^」]*)」')
   }
 
-  // ---- 连接电脑上的模型：桌面端没有 lanModelTest，整节应该被收起 ----
-  const lanClientSec = byId.get('secLanClient')
-  const lanClientNav = byId.get('navLanClient')
-  ok('桌面端：连接电脑上的模型整节收起',
-    Boolean(lanClientSec && lanClientSec.style.display === 'none'))
-  ok('桌面端：对应导航项也收起',
-    Boolean(lanClientNav && lanClientNav.style.display === 'none'))
   console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed')
   process.exit(failed ? 1 : 0)
 }

@@ -56,37 +56,6 @@ for (const [name, url, wantPort] of cases) {
 check('路径与 query 原样带上',
   shared.rewriteTarget('http://127.0.0.1:8888/v1/models?a=1&b=2').path, '/v1/models?a=1&b=2')
 
-// ---------------- 局域网放行（allowLan）----------------
-// 手机连同一局域网里电脑上的模型走这条路。默认关 —— 打开等于给页面一条通往内网的通道。
-check('内网：默认不放行', shared.rewriteTarget('http://192.168.10.5:8888/v1/models'), null)
-check('内网：开了才放行端口', (shared.rewriteTarget('http://192.168.10.5:8888/v1/models', true) || {}).port, 8888)
-check('内网：主机名带出去', (shared.rewriteTarget('http://192.168.10.5:8888/v1/models', true) || {}).host, '192.168.10.5')
-check('内网：10/8', (shared.rewriteTarget('http://10.1.2.3:8888/v1/models', true) || {}).host, '10.1.2.3')
-check('内网：172.16/12', (shared.rewriteTarget('http://172.20.0.9:8888/v1/models', true) || {}).host, '172.20.0.9')
-check('内网：172.32 不在范围内', shared.rewriteTarget('http://172.32.0.9:8888/v1/models', true), null)
-check('内网：192.169 不算', shared.rewriteTarget('http://192.169.1.1:8888/v1/models', true), null)
-check('内网：169.254 不放行', shared.rewriteTarget('http://169.254.1.1:8888/v1/models', true), null)
-check('内网：100.64 不放行', shared.rewriteTarget('http://100.64.0.1:8888/v1/models', true), null)
-check('内网：8.8.8.8 不放行', shared.rewriteTarget('http://8.8.8.8:8888/v1/models', true), null)
-check('内网：关着时公网也不放行', shared.rewriteTarget('http://8.8.8.8:8888/v1/models'), null)
-// 回环不受 allowLan 影响
-check('回环：开着时仍然走 127.0.0.1', (shared.rewriteTarget('http://localhost:8888/v1', true) || {}).host, '127.0.0.1')
-check('回环：关着也放行', (shared.rewriteTarget('http://127.0.0.1:8888/v1') || {}).host, '127.0.0.1')
-
-// isPrivateHost 本身
-check('isPrivateHost 192.168', shared.isPrivateHost('192.168.1.1'), true)
-check('isPrivateHost 10.x', shared.isPrivateHost('10.0.0.1'), true)
-check('isPrivateHost 网络地址', shared.isPrivateHost('192.168.1.0'), false)
-check('isPrivateHost 广播地址', shared.isPrivateHost('192.168.1.255'), false)
-check('isPrivateHost 非 IP', shared.isPrivateHost('example.com'), false)
-check('isPrivateHost 越界', shared.isPrivateHost('192.168.1.999'), false)
-
-// 主进程侧复验：页面报上来的 host 不可信
-check('主进程：回环放行', shared.validateUpstreamHost('127.0.0.1', false), '127.0.0.1')
-check('主进程：内网需开开关', shared.validateUpstreamHost('192.168.1.5', false), null)
-check('主进程：开了放行', shared.validateUpstreamHost('192.168.1.5', true), '192.168.1.5')
-check('主进程：公网一律拒绝', shared.validateUpstreamHost('8.8.8.8', true), null)
-check('主进程：空值拒绝', shared.validateUpstreamHost('', true), null)
 // ---------------- 请求头不能吃掉鉴权 ----------------
 const cleaned = shared.cleanHeaders({
   Authorization: 'Bearer sk-unsloth-abc',
@@ -193,7 +162,7 @@ check('关闭后 info 报告状态', page.w.__ptLocalModelInfo().enabled, false)
 
 // ---------------- 主进程配置 ----------------
 check('配置：默认关闭', shared.normalizeConfig({}).enabled, false)
-check('配置：字段齐全', Object.keys(shared.normalizeConfig({ enabled: true })), ['enabled', 'compat', 'resolveNames', 'trimPunct', 'keepWidth', 'keepHalfPunct', 'allowLan', 'rules'])
+check('配置：字段齐全', Object.keys(shared.normalizeConfig({ enabled: true })), ['enabled', 'compat', 'resolveNames', 'trimPunct', 'keepWidth', 'keepHalfPunct', 'rules'])
 check('配置：compat 默认关', shared.normalizeConfig({ enabled: true }).compat, false)
 
 console.log((failed ? 'FAILED ' : 'ok ') + passed + ' passed, ' + failed + ' failed')
