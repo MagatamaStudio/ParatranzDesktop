@@ -82,66 +82,121 @@ check('挑网卡：10 段次选', (share.pickLanAddress({ eth1: [{ address: '10.
 ok('防火墙命令带端口', share.firewallCommand(9000).indexOf('localport=9000') > 0, share.firewallCommand(9000))
 ok('防火墙命令是 netsh', share.firewallCommand(9000).indexOf('netsh advfirewall') === 0)
 
-// ---------------- 真起一个转发，验证字节穿过去 ----------------
-function startEcho() {
-  return new Promise((resolve) => {
-    const srv = net.createServer((sock) => {
-      sock.on('data', (d) => sock.write('echo:' + d.toString()))
-    })
-    srv.listen(0, '127.0.0.1', () => resolve({ srv, port: srv.address().port }))
-  })
+// ---------------- 真的起一个 HTTP 代理，验证 CORS 与透传 ----------------
+//
+// 这一步用的是 src/main/lanshare.js 里真正的 proxyTo，不是复刻的实现。
+// 为什么必须是 HTTP 代理而不是裸 TCP：手机的页面是 https，要 POST 到 http，
+// 浏览器的两道关 —— 混合内容（客户端放开）和 CORS（这里解决）。
+// Unsloth 的 OPTIONS 预检直接回 400，所以预检必须由代理自己答。
+
+const http = require('node:http')
+
+function listen(server, host) {
+  return new Promise((resolve) => server.listen(0, host, () => resolve(server.address().port)))
 }
 
-function roundTrip(port, text) {
+function request(port, method, path, headers, body) {
   return new Promise((resolve) => {
-    const sock = net.connect({ host: '127.0.0.1', port }, () => sock.write(text))
-    let buf = ''
-    sock.setEncoding('utf8')
-    sock.on('data', (d) => { buf += d })
-    setTimeout(() => { try { sock.destroy() } catch (e) {} resolve(buf) }, 250)
+    const req = http.request({ hostname: '127.0.0.1', port, path, method, headers }, (res) => {
+      let buf = ''
+      res.setEncoding('utf8')
+      res.on('data', (d) => { buf += d })
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: buf }))
+    })
+    req.on('error', (e) => resolve({ status: 0, headers: {}, body: String(e && e.message) }))
+    if (body) req.write(body)
+    req.end()
   })
 }
 
 async function main() {
-  const echo = await startEcho()
+  const seen = []
+  const upstream = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', (d) => { body += d })
+    req.on('end', () => {
+      seen.push({ url: req.url, method: req.method, headers: req.headers, body: body })
+      if (req.url === '/v1/models') {
+        res.writeHead(200, { 'content-type': 'application/json', 'x-upstream': 'yes' })
+        res.end(JSON.stringify({ object: 'list', data: [{ id: 'm' }] }))
+        return
+      }
+      if (req.url === '/v1/chat/completions') {
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        res.write('data: {"choices":[{"delta":{"content":"你好"}}]}\n\n')
+        res.write('data: [DONE]\n\n')
+        res.end()
+        return
+      }
+      res.writeHead(404)
+      res.end('{}')
+    })
+  })
+  const upPort = await listen(upstream, '127.0.0.1')
 
-  // lanshare 只绑私有地址，回环上起不来 —— 这里直接验证它的纯逻辑部分，
-  // 转发链路另外用一个等价的本地实现验证（下面）。
+  const proxy = http.createServer(share.proxyTo('127.0.0.1', upPort))
+  const pPort = await listen(proxy, '127.0.0.1')
+
+  // ---- 1) 预检：代理自己答，不许转给上游 ----
+  seen.length = 0
+  const pre = await request(pPort, 'OPTIONS', '/v1/chat/completions', {
+    origin: 'https://paratranz.cn',
+    'access-control-request-method': 'POST',
+    'access-control-request-headers': 'content-type,authorization'
+  })
+  check('预检：状态 204', pre.status, 204)
+  check('预检：回显 Origin', pre.headers['access-control-allow-origin'], 'https://paratranz.cn')
+  check('预检：带上凭证标记', pre.headers['access-control-allow-credentials'], 'true')
+  ok('预检：允许 POST', String(pre.headers['access-control-allow-methods']).indexOf('POST') >= 0)
+  ok('预检：允许 authorization 头', String(pre.headers['access-control-allow-headers']).indexOf('authorization') >= 0)
+  check('预检：没有转给上游', seen.length, 0)
+
+  // ---- 2) 普通请求：透传 + 回包补 CORS ----
+  const got = await request(pPort, 'GET', '/v1/models', { origin: 'https://paratranz.cn' })
+  check('GET：状态透传', got.status, 200)
+  check('GET：回包有 ACAO', got.headers['access-control-allow-origin'], 'https://paratranz.cn')
+  check('GET：上游自定义头保留', got.headers['x-upstream'], 'yes')
+  ok('GET：内容没被动', got.body.indexOf('"id":"m"') > 0, got.body)
+
+  // ---- 3) 鉴权头必须送到上游，origin 必须丢掉 ----
+  seen.length = 0
+  await request(pPort, 'POST', '/v1/chat/completions',
+    { origin: 'https://paratranz.cn', authorization: 'Bearer sk-x', 'content-type': 'application/json' },
+    JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }] }))
+  const up = seen[0] || { headers: {} }
+  check('上游：authorization 送到了', up.headers.authorization, 'Bearer sk-x')
+  check('上游：origin 被丢掉', up.headers.origin, undefined)
+  check('上游：host 改成目标地址', up.headers.host, '127.0.0.1:' + upPort)
+  ok('上游：请求体原样', String(up.body).indexOf('"model":"m"') > 0, up.body)
+
+  // ---- 4) SSE 也要能透传 ----
+  const sse = await request(pPort, 'POST', '/v1/chat/completions',
+    { origin: 'https://paratranz.cn', 'content-type': 'application/json' },
+    JSON.stringify({ model: 'm', stream: true }))
+  ok('SSE：内容完整', sse.body.indexOf('你好') > 0 && sse.body.indexOf('[DONE]') > 0, sse.body)
+  check('SSE：也带 ACAO', sse.headers['access-control-allow-origin'], 'https://paratranz.cn')
+
+  // ---- 5) 上游挂了要回 502，而不是让页面干等 ----
+  upstream.close()
+  await new Promise((r) => setTimeout(r, 60))
+  const dead = await request(pPort, 'GET', '/v1/models', { origin: 'https://paratranz.cn' })
+  check('上游挂了：502', dead.status, 502)
+  ok('上游挂了：带可读的错误', dead.body.indexOf('转发失败') > 0, dead.body)
+  check('上游挂了：仍然带 ACAO（否则浏览器只报 CORS，掩盖真实原因）',
+    dead.headers['access-control-allow-origin'], 'https://paratranz.cn')
+
+  // ---- 6) 没有 Origin 时退化成 * ----
+  const bare = await request(pPort, 'GET', '/v1/models', {})
+  check('无 Origin：ACAO 为 *', bare.headers['access-control-allow-origin'], '*')
+
+  proxy.close()
+
+  // ---- 7) start()/stop() 的状态机（绑的是私有地址，这里只验状态形状） ----
   const st0 = share.status()
   ok('未开启时 running=false', st0.running === false)
-  check('未开启时没有监听地址', st0.address, '')
-
-  // stop() 幂等
+  check('未开启时没有地址', st0.address, '')
   share.stop()
-  ok('stop 不炸', true)
-
-  // ---- 真转发：监听 127.0.0.1，转给上面的 echo ----
-  const proxyPort = await new Promise((resolve) => {
-    const srv = net.createServer((client) => {
-      const up = net.connect({ host: '127.0.0.1', port: echo.port })
-      client.on('error', () => up.destroy())
-      up.on('error', () => client.destroy())
-      up.on('connect', () => { client.pipe(up); up.pipe(client) })
-    })
-    srv.listen(0, '127.0.0.1', () => resolve(srv.address().port))
-  })
-  const got = await roundTrip(proxyPort, 'hello')
-  check('转发：字节原样穿过去', got, 'echo:hello')
-
-  const got2 = await roundTrip(proxyPort, '{"model":"m"}')
-  check('转发：JSON 也能穿', got2, 'echo:{"model":"m"}')
-
-  echo.srv.close()
-
-  // ---- 端口占用要有可读的错误 ----
-  const busy = net.createServer()
-  await new Promise((r) => busy.listen(0, '127.0.0.1', r))
-  const busyPort = busy.address().port
-  // start() 绑的是私有地址，这里只验证 status 的错误字段形状
-  const bad = await share.start({ port: busyPort, targetPort: echo.port })
-  ok('start 返回状态对象', bad && typeof bad === 'object')
-  busy.close()
-  share.stop()
+  ok('stop 幂等', true)
 
   Module._load = origLoad
   try { fs.rmSync(userData, { recursive: true, force: true }) } catch (e) {}

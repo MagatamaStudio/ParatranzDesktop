@@ -314,6 +314,13 @@ function saveLanShare(patch) {
 }
 
 function wireLanShare() {
+  // 手机上（Android bridge）没有这条通道，整节连导航一起收起来。
+  // 没人会在手机上部署模型，所以这不是「功能缺失」，是「不该出现在这儿」。
+  if (typeof api.lanShareGet !== 'function') {
+    if ($('secLanShare')) $('secLanShare').style.display = 'none'
+    if ($('navLanShare')) $('navLanShare').style.display = 'none'
+    return
+  }
   if (!$('lanShareOn')) return
   $('lanShareOn').addEventListener('change', () => saveLanShare({}))
   $('lanSharePort').addEventListener('change', () => saveLanShare({}))
