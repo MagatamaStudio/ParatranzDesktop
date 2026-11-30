@@ -1,171 +1,182 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-i18n-lang>
 <head>
   <meta charset="UTF-8">
-  <title>设置</title>
+  <title data-i18n="app.title">设置</title>
   <link rel="stylesheet" href="manage.css">
 </head>
 <body>
   <!-- 左边这一列是分节导航。窄屏（手机）会折成顶部一条横向可滚的条，见 manage.css 的媒体查询 -->
   <nav class="side" id="sideNav">
     <div class="side-group">
-      <div class="side-title">屏蔽</div>
-      <a href="#secBlockCurrent" data-sec="secBlockCurrent">从当前页面屏蔽</a>
-      <a href="#secProjects" data-sec="secProjects">屏蔽的项目</a>
-      <a href="#secUsers" data-sec="secUsers">屏蔽的用户</a>
+      <div class="side-title" data-i18n="nav.groupBlock">屏蔽</div>
+      <a href="#secBlockCurrent" data-sec="secBlockCurrent" data-i18n="nav.blockCurrent">从当前页面屏蔽</a>
+      <a href="#secProjects" data-sec="secProjects" data-i18n="nav.projects">屏蔽的项目</a>
+      <a href="#secUsers" data-sec="secUsers" data-i18n="nav.users">屏蔽的用户</a>
     </div>
     <div class="side-group">
-      <div class="side-title">账号</div>
-      <a href="#secLogin" data-sec="secLogin">登录</a>
-      <a href="#secAccounts" data-sec="secAccounts">账号窗口</a>
+      <div class="side-title" data-i18n="nav.groupAccount">账号</div>
+      <a href="#secLogin" data-sec="secLogin" data-i18n="nav.login">登录</a>
+      <a href="#secAccounts" data-sec="secAccounts" data-i18n="nav.accounts">账号窗口</a>
     </div>
     <div class="side-group">
-      <div class="side-title">其他</div>
-      <a href="#secPlugins" data-sec="secPlugins">插件</a>
-      <a href="#unslothSection" data-sec="unslothSection" id="navUnsloth">本机模型</a>
-      <a href="#secBehavior" data-sec="secBehavior">提醒与行为</a>
+      <div class="side-title" data-i18n="nav.groupOther">其他</div>
+      <a href="#secPlugins" data-sec="secPlugins" data-i18n="nav.plugins">插件</a>
+      <a href="#unslothSection" data-sec="unslothSection" id="navUnsloth" data-i18n="nav.localModel">本机模型</a>
+      <a href="#secBehavior" data-sec="secBehavior" data-i18n="nav.behavior">提醒与行为</a>
     </div>
   </nav>
 
   <main>
     <header>
-      <h1>设置</h1>
+      <label class="lang-pick">
+        <span data-i18n="app.language">界面语言</span>
+        <select id="uiLanguage">
+          <option value="auto" data-i18n="app.langAuto">跟随系统</option>
+          <option value="zh">中文</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ru">Русский</option>
+        </select>
+      </label>
+      <h1 data-i18n="app.title">设置</h1>
       <label class="reveal-all">
         <input type="checkbox" id="revealAll">
-        <span>临时显示所有被屏蔽内容（重启后自动恢复）</span>
+        <span data-i18n="app.revealAll">临时显示所有被屏蔽内容（重启后自动恢复）</span>
       </label>
     </header>
 
     <section id="secBlockCurrent">
-      <h2>从当前页面屏蔽</h2>
+      <h2 data-i18n="sec.blockCurrent.title">从当前页面屏蔽</h2>
       <div class="add-row">
-        <button id="blockCurrent" disabled>屏蔽当前页面</button>
-        <span class="hint" id="blockCurrentHint">正在读取站点窗口…</span>
+        <button id="blockCurrent" disabled data-i18n="sec.blockCurrent.button">屏蔽当前页面</button>
+        <span class="hint" id="blockCurrentHint" data-i18n="sec.blockCurrent.reading">正在读取站点窗口…</span>
       </div>
     </section>
 
     <section id="secProjects">
-      <h2>屏蔽的项目</h2>
+      <h2 data-i18n="sec.projects.title">屏蔽的项目</h2>
       <div class="add-row">
-        <input type="text" id="projectId" placeholder="项目 ID，例如 10709">
-        <input type="text" id="projectName" placeholder="备注名（可留空）">
-        <button id="addProject">添加</button>
+        <input type="text" id="projectId" placeholder="项目 ID，例如 10709" data-i18n-ph="sec.projects.idPlaceholder">
+        <input type="text" id="projectName" placeholder="备注名（可留空）" data-i18n-ph="sec.projects.namePlaceholder">
+        <button id="addProject" data-i18n="sec.projects.add">添加</button>
       </div>
       <table id="projectTable">
-        <thead><tr><th>名称</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
+        <thead><tr><th data-i18n="sec.projects.thName">名称</th><th data-i18n="sec.projects.thId">ID</th><th data-i18n="sec.projects.thTime">加入时间</th><th data-i18n="sec.projects.thOps">操作</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="empty" id="projectEmpty">还没有屏蔽任何项目。</p>
+      <p class="empty" id="projectEmpty" data-i18n="sec.projects.empty">还没有屏蔽任何项目。</p>
     </section>
 
     <section id="secUsers">
-      <h2>屏蔽的用户</h2>
+      <h2 data-i18n="sec.users.title">屏蔽的用户</h2>
       <div class="add-row">
-        <input type="text" id="userId" placeholder="用户 ID">
-        <input type="text" id="userName" placeholder="或用户名 username">
-        <button id="addUser">添加</button>
+        <input type="text" id="userId" placeholder="用户 ID" data-i18n-ph="sec.users.idPlaceholder">
+        <input type="text" id="userName" placeholder="或用户名 username" data-i18n-ph="sec.users.namePlaceholder">
+        <button id="addUser" data-i18n="sec.users.add">添加</button>
       </div>
       <table id="userTable">
-        <thead><tr><th>用户名</th><th>ID</th><th>加入时间</th><th>操作</th></tr></thead>
+        <thead><tr><th data-i18n="sec.users.thName">用户名</th><th data-i18n="sec.users.thId">ID</th><th data-i18n="sec.users.thTime">加入时间</th><th data-i18n="sec.users.thOps">操作</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="empty" id="userEmpty">还没有屏蔽任何用户。</p>
+      <p class="empty" id="userEmpty" data-i18n="sec.users.empty">还没有屏蔽任何用户。</p>
     </section>
 
     <section id="secLogin">
-      <h2>登录</h2>
+      <h2 data-i18n="sec.login.title">登录</h2>
       <div class="add-row">
         <select id="loginAccount"></select>
-        <input type="text" id="loginToken" placeholder="32 位 Token" size="34">
-        <button id="openTokenPage">在浏览器打开个人中心</button>
-        <button id="doLogin">登录</button>
-        <span id="loginState" class="empty">未登录</span>
+        <input type="text" id="loginToken" placeholder="32 位 Token" data-i18n-ph="sec.login.tokenPlaceholder" size="34">
+        <button id="openTokenPage" data-i18n="sec.login.openTokenPage">在浏览器打开个人中心</button>
+        <button id="doLogin" data-i18n="sec.login.button">登录</button>
+        <span id="loginState" class="empty" data-i18n="sec.login.notLogged">未登录</span>
       </div>
     </section>
 
     <section id="secAccounts">
-      <h2>账号窗口</h2>
+      <h2 data-i18n="sec.accounts.title">账号窗口</h2>
       <div class="add-row">
-        <input type="text" id="accountName" placeholder="新账号备注名">
-        <button id="addAccount">新增账号</button>
+        <input type="text" id="accountName" placeholder="新账号备注名" data-i18n-ph="sec.accounts.namePlaceholder">
+        <button id="addAccount" data-i18n="sec.accounts.add">新增账号</button>
       </div>
       <ul id="accountList"></ul>
-      <p class="hint">每个账号独立登录状态；屏蔽名单全局共用。</p>
+      <p class="hint" data-i18n="sec.accounts.hint">每个账号独立登录状态；屏蔽名单全局共用。</p>
     </section>
 
     <section id="secPlugins">
-      <h2>插件</h2>
+      <h2 data-i18n="sec.plugins.title">插件</h2>
       <div class="add-row">
-        <button id="openPluginFolder">打开插件文件夹</button>
-        <button id="refreshPlugins" class="ghost">重新扫描</button>
+        <button id="openPluginFolder" data-i18n="sec.plugins.openFolder">打开插件文件夹</button>
+        <button id="refreshPlugins" class="ghost" data-i18n="sec.plugins.rescan">重新扫描</button>
         <span id="pluginHint" class="empty"></span>
       </div>
       <table id="pluginTable">
-        <thead><tr><th>插件</th><th>类型</th><th>匹配</th><th>大小</th><th>启用</th></tr></thead>
+        <thead><tr><th data-i18n="sec.plugins.thPlugin">插件</th><th data-i18n="sec.plugins.thType">类型</th><th data-i18n="sec.plugins.thMatch">匹配</th><th data-i18n="sec.plugins.thSize">大小</th><th data-i18n="sec.plugins.thEnabled">启用</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="empty" id="pluginEmpty">插件文件夹里还没有文件。</p>
-      <p class="hint">丢进去就生效，认 @match / @include；改完要重载窗口。</p>
+      <p class="empty" id="pluginEmpty" data-i18n="sec.plugins.empty">插件文件夹里还没有文件。</p>
+      <p class="hint" data-i18n="sec.plugins.hint">丢进去就生效，认 @match / @include；改完要重载窗口。</p>
     </section>
 
     <section id="unslothSection">
-      <h2>本机模型</h2>
-      <label><input type="checkbox" id="unslothOn"> 允许连接本机模型服务（127.0.0.1 / localhost）</label>
+      <h2 data-i18n="sec.local.title">本机模型</h2>
+      <label><input type="checkbox" id="unslothOn"> <span data-i18n="sec.local.enable">允许连接本机模型服务（127.0.0.1 / localhost）</span></label>
       <div class="add-row">
-        <input type="text" id="unslothPort" placeholder="端口（留空自动探测）" size="34">
-        <button id="unslothProbe" class="ghost">测试连接</button>
+        <input type="text" id="unslothPort" placeholder="端口（留空自动探测）" data-i18n-ph="sec.local.portPlaceholder" size="34">
+        <button id="unslothProbe" class="ghost" data-i18n="sec.local.probe">测试连接</button>
         <span id="unslothState" class="empty"></span>
       </div>
-      <label><input type="checkbox" id="unslothCompat"> 复读修正</label>
-      <p class="hint">模型名、Key、Base URL 在网站的「自定义模型」里填，这里只负责把请求送出去。复读修正会压短提示词并抬高 repetition_penalty，其余不动。</p>
+      <label><input type="checkbox" id="unslothCompat"> <span data-i18n="sec.local.compat">复读修正</span></label>
+      <p class="hint" data-i18n="sec.local.compatHint">模型名、Key、Base URL 在网站的「自定义模型」里填，这里只负责把请求送出去。复读修正会压短提示词并抬高 repetition_penalty，其余不动。</p>
 
-      <label><input type="checkbox" id="unslothResolveNames"> 用项目术语表解析【人名】</label>
-      <p class="hint">命中术语表就直接用表里的译名（不调模型）；没登记的汉字名原样保留并标出来；假名和泛称才送翻。</p>
+      <label><input type="checkbox" id="unslothResolveNames"> <span data-i18n="sec.local.resolveNames">用项目术语表解析【人名】</span></label>
+      <p class="hint" data-i18n="sec.local.resolveNamesHint">命中术语表就直接用表里的译名（不调模型）；没登记的汉字名原样保留并标出来；假名和泛称才送翻。</p>
 
-      <label><input type="checkbox" id="unslothTrimPunct"> 源文没有结尾标点时，去掉译文多出来的</label>
-      <label><input type="checkbox" id="unslothKeepWidth"> 源文用全角写的数字 / 字母，译文也保持全角</label>
-      <label><input type="checkbox" id="unslothKeepHalfPunct"> 源文用半角标点（! ? , .）时，译文也别升成全角</label>
+      <label><input type="checkbox" id="unslothTrimPunct"> <span data-i18n="sec.local.trimPunct">源文没有结尾标点时，去掉译文多出来的</span></label>
+      <label><input type="checkbox" id="unslothKeepWidth"> <span data-i18n="sec.local.keepWidth">源文用全角写的数字 / 字母，译文也保持全角</span></label>
+      <label><input type="checkbox" id="unslothKeepHalfPunct"> <span data-i18n="sec.local.keepHalfPunct">源文用半角标点（! ? , .）时，译文也别升成全角</span></label>
 
-      <h3>翻译范围规则</h3>
+      <h3 data-i18n="sec.rules.title">翻译范围规则</h3>
       <p class="hint">用正则圈出只该翻译的部分：<b>第 1 个捕获组送翻，其余原样保留</b>。多条按顺序试，第一条命中的生效。都命中不了就整句翻。</p>
       <div id="ruleList"></div>
       <div class="add-row">
-        <button id="ruleAdd" class="ghost">新增规则</button>
+        <button id="ruleAdd" class="ghost" data-i18n="sec.rules.add">新增规则</button>
       </div>
       <div class="add-row">
-        <input type="text" id="ruleSample" placeholder="粘贴一条真实词条来预览" size="60">
-        <button id="rulePreview" class="ghost">预览</button>
+        <input type="text" id="ruleSample" placeholder="粘贴一条真实词条来预览" data-i18n-ph="sec.rules.samplePlaceholder" size="60">
+        <button id="rulePreview" class="ghost" data-i18n="sec.rules.preview">预览</button>
       </div>
       <div id="rulePreviewOut"></div>
     </section>
 
     <section id="secBehavior">
-      <h2>提醒与行为</h2>
-      <label><input type="checkbox" id="notifyOn"> 新消息 / 被审核时弹系统通知</label>
+      <h2 data-i18n="sec.behavior.title">提醒与行为</h2>
+      <label><input type="checkbox" id="notifyOn"> <span data-i18n="sec.behavior.notify">新消息 / 被审核时弹系统通知</span></label>
       <label>通知轮询间隔
         <select id="notifyInterval">
-          <option value="20">20 秒</option>
-          <option value="45">45 秒</option>
-          <option value="90">90 秒</option>
-          <option value="300">5 分钟</option>
+          <option value="20" data-i18n="sec.behavior.sec20">20 秒</option>
+          <option value="45" data-i18n="sec.behavior.sec45">45 秒</option>
+          <option value="90" data-i18n="sec.behavior.sec90">90 秒</option>
+          <option value="300" data-i18n="sec.behavior.min5">5 分钟</option>
         </select>
       </label>
-      <label><input type="checkbox" id="closeToTray"> 关闭主窗口时留在托盘</label>
-      <label><input type="checkbox" id="fabOn"> 在项目页 / 用户页右下角显示屏蔽按钮</label>
-      <label><input type="checkbox" id="autoClearMail"> 被屏蔽者的私信完全隐藏，并自动标为已读</label>
-      <p class="hint">会改动服务器上的已读状态，不可撤销。</p>
-      <label><input type="checkbox" id="dumpShapes"> 记录接口原始结构（调试用）</label>
+      <label><input type="checkbox" id="closeToTray"> <span data-i18n="sec.behavior.tray">关闭主窗口时留在托盘</span></label>
+      <label><input type="checkbox" id="fabOn"> <span data-i18n="sec.behavior.fab">在项目页 / 用户页右下角显示屏蔽按钮</span></label>
+      <label><input type="checkbox" id="autoClearMail"> <span data-i18n="sec.behavior.autoClear">被屏蔽者的私信完全隐藏，并自动标为已读</span></label>
+      <p class="hint" data-i18n="sec.behavior.autoClearHint">会改动服务器上的已读状态，不可撤销。</p>
+      <label><input type="checkbox" id="dumpShapes"> <span data-i18n="sec.behavior.dump">记录接口原始结构（调试用）</span></label>
     </section>
   </main>
 
   <footer>
-    <button id="export">导出名单</button>
-    <button id="import">导入名单</button>
-    <button id="openSite">打开 Paratranz</button>
-    <a href="#" id="openWiki">使用说明</a>
+    <button id="export" data-i18n="footer.export">导出名单</button>
+    <button id="import" data-i18n="footer.import">导入名单</button>
+    <button id="openSite" data-i18n="footer.openSite">打开 Paratranz</button>
+    <a href="#" id="openWiki" data-i18n="footer.wiki">使用说明</a>
     <span id="status"></span>
   </footer>
 
+  <script src="i18n.js"></script>
   <script src="manage.js"></script>
 </body>
 </html>

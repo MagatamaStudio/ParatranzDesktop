@@ -249,8 +249,9 @@ try {
   // ---------------- 左侧分节导航 ----------------
   // 窗口从「屏蔽管理」改叫「设置」之后装了 8 节，靠左边这一列跳转。
   // 导航指向的 id 必须真的存在，否则点了没反应（静默失效，最难发现）。
-  check('manage.html 标题改成了设置', /<title>设置<\/title>/.test(html))
-  check('manage.html 有一级标题设置', /<h1>设置<\/h1>/.test(html))
+  // 文案改成 data-i18n 挂 key 了，这里只验「元素存在且指向 app.title」
+  check('manage.html 标题挂到了 app.title', /<title[^>]*data-i18n="app\.title"/.test(html))
+  check('manage.html 有一级标题且挂到 app.title', /<h1[^>]*data-i18n="app\.title"/.test(html))
   check('manage.html 有左侧导航', html.includes('class="side"'))
   const navTargets = []
   for (const m of html.matchAll(/data-sec="([A-Za-z]+)"/g)) navTargets.push(m[1])

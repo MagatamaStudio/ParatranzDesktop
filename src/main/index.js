@@ -19,6 +19,8 @@ if (!gotLock) {
   app.whenReady().then(() => {
     app.setAppUserModelId('cn.paratranz.desktop')
     store.load()
+    // 界面语言：auto 时按系统区域判断。必须在建窗口/装菜单之前设好。
+    require('../shared/i18n').setLocale(store.snapshot().settings.language)
     windows.applyRules(store.snapshot())
     windows.setContextMenuHandler(menu.pageContextMenu)
     windows.registerIpc()

@@ -1,6 +1,19 @@
 'use strict'
 
 const $ = (id) => document.getElementById(id)
+
+// 界面多语言。i18n.js 在 manage.js 之前加载（见 manage.html）。
+// 拿不到就退化成「原样显示中文」，不至于让整页崩掉。
+const i18n = (typeof window !== 'undefined' && window.__ptI18n) || {
+  t: (k) => k,
+  setLocale: () => 'zh',
+  applyDom: () => 0,
+  LOCALES: ['zh'],
+  NAMES: { zh: '中文' },
+  current: () => 'zh'
+}
+const t = (key, params) => i18n.t(key, params)
+
 let snap = null
 
 function status(text, isError) {
@@ -13,7 +26,7 @@ function status(text, isError) {
 // 解除之后会发生什么：被屏蔽引擎改写过的页面会自动重新加载一次；
 // 页面上有没写完的字时不替你刷，改成给一条带按钮的提示。
 function unblockHint() {
-  status('已解除；被改写过的那几页会自动重新加载，有没写完的字时会在页面底部提示你手动刷')
+  status(t('status.unblocked'))
 }
 
 function time(v) {
@@ -44,18 +57,18 @@ function renderProjects() {
     if (p.url) {
       const a = document.createElement('a')
       a.href = '#'
-      a.textContent = p.name || ('项目 ' + p.id)
+      a.textContent = p.name || (t('sec.projects.namePrefix') + p.id)
       a.addEventListener('click', (e) => { e.preventDefault(); api.openSite({ url: p.url }) })
       name.appendChild(a)
     } else {
-      name.textContent = p.name || ('项目 ' + p.id)
+      name.textContent = p.name || (t('sec.projects.namePrefix') + p.id)
     }
     tr.appendChild(name)
     tr.appendChild(td(String(p.id)))
     tr.appendChild(td(time(p.addedAt)))
     const ops = td('ops')
-    ops.appendChild(button(isRevealed('project', p.id) ? '已临时显示' : '临时显示', 'ghost', () => api.revealProject(p.id).then(apply).then(unblockHint)))
-    ops.appendChild(button('删除', 'ghost', () => api.removeProject(p.id).then(unblockHint)))
+    ops.appendChild(button(isRevealed('project', p.id) ? t('common.revealed') : t('common.reveal'), 'ghost', () => api.revealProject(p.id).then(apply).then(unblockHint)))
+    ops.appendChild(button(t('common.delete'), 'ghost', () => api.removeProject(p.id).then(unblockHint)))
     tr.appendChild(ops)
     tbody.appendChild(tr)
   }
@@ -70,12 +83,12 @@ function renderUsers() {
     const tr = document.createElement('tr')
     const key = userKey(u)
     if (isRevealed('user', key)) tr.className = 'revealed'
-    tr.appendChild(td(u.username || '(仅按 ID 屏蔽)', 'name'))
+    tr.appendChild(td(u.username || t('sec.users.onlyId'), 'name'))
     tr.appendChild(td(String(u.id || '')))
     tr.appendChild(td(time(u.addedAt)))
     const ops = td('ops')
-    ops.appendChild(button(isRevealed('user', key) ? '已临时显示' : '临时显示', 'ghost', () => api.revealUser(key).then(apply).then(unblockHint)))
-    ops.appendChild(button('删除', 'ghost', () => api.removeUser(key).then(unblockHint)))
+    ops.appendChild(button(isRevealed('user', key) ? t('common.revealed') : t('common.reveal'), 'ghost', () => api.revealUser(key).then(apply).then(unblockHint)))
+    ops.appendChild(button(t('common.delete'), 'ghost', () => api.removeUser(key).then(unblockHint)))
     tr.appendChild(ops)
     tbody.appendChild(tr)
   }
@@ -87,7 +100,7 @@ function renderAccounts() {
   const list = (snap && snap.accounts) || []
   if (!list.length) {
     const li = document.createElement('li')
-    li.textContent = '当前只有默认窗口。新增账号后可以同时登录多个账号并行翻译。'
+    li.textContent = t('sec.accounts.onlyDefault')
     li.className = 'empty'
     ul.appendChild(li)
   }
@@ -98,9 +111,9 @@ function renderAccounts() {
     input.value = a.name
     input.addEventListener('change', () => api.accountRename({ id: a.id, name: input.value }))
     li.appendChild(input)
-    li.appendChild(button('打开窗口', '', () => api.openSite({ account: a.id })))
-    li.appendChild(button('删除', 'ghost', () => {
-      if (!confirm('删除账号「' + a.name + '」？该账号的登录状态会一并清除。')) return
+    li.appendChild(button(t('common.openWindow'), '', () => api.openSite({ account: a.id })))
+    li.appendChild(button(t('common.delete'), 'ghost', () => {
+      if (!confirm(t('sec.accounts.removeConfirm', { name: a.name }))) return
       api.accountRemove(a.id)
     }))
     ul.appendChild(li)
@@ -143,7 +156,7 @@ function renderRules() {
   if (!rules.length) {
     const p = document.createElement('p')
     p.className = 'empty'
-    p.textContent = '还没有规则。不加规则就是整句翻译。'
+    p.textContent = t('sec.rules.empty')
     box.appendChild(p)
     return
   }
@@ -154,7 +167,7 @@ function renderRules() {
     const cb = document.createElement('input')
     cb.type = 'checkbox'
     cb.checked = rule.enabled
-    cb.title = '启用这条规则'
+    cb.title = t('sec.rules.enableHint')
     cb.addEventListener('change', () => {
       const list = currentRules()
       if (!list[idx]) return
@@ -167,7 +180,7 @@ function renderRules() {
     inp.type = 'text'
     inp.className = 'rule-pattern'
     inp.value = rule.pattern
-    inp.placeholder = '第 1 个捕获组送翻，例如 「([^」]*)」'
+    inp.placeholder = t('sec.rules.patternPlaceholder')
     inp.addEventListener('change', () => {
       const list = currentRules()
       if (!list[idx]) return
@@ -178,13 +191,13 @@ function renderRules() {
 
     const pv = document.createElement('button')
     pv.className = 'ghost'
-    pv.textContent = '预览'
+    pv.textContent = t('sec.rules.rowPreview')
     pv.addEventListener('click', () => previewOne(inp.value.trim()))
     row.appendChild(pv)
 
     const del = document.createElement('button')
     del.className = 'ghost'
-    del.textContent = '删除'
+    del.textContent = t('sec.rules.rowDelete')
     del.addEventListener('click', () => {
       const list = currentRules()
       list.splice(idx, 1)
@@ -213,8 +226,8 @@ function renderPreview(res, sample) {
   const head = document.createElement('p')
   head.className = 'hint'
   head.textContent = res.matched
-    ? '命中规则，拆成 ' + res.rows.length + ' 段'
-    : '没有规则命中，会整句送翻'
+    ? t('sec.rules.matched', { n: res.rows.length })
+    : t('sec.rules.notMatched')
   out.appendChild(head)
 
   for (const row of res.rows) {
@@ -222,7 +235,7 @@ function renderPreview(res, sample) {
     line.className = 'rule-seg ' + (row.translate ? 'seg-t' : 'seg-k')
     const tag = document.createElement('span')
     tag.className = 'seg-tag'
-    tag.textContent = row.translate ? '送翻' : '保留'
+    tag.textContent = row.translate ? t('sec.rules.segTranslate') : t('sec.rules.segKeep')
     line.appendChild(tag)
     const code = document.createElement('code')
     code.textContent = row.text
@@ -230,7 +243,7 @@ function renderPreview(res, sample) {
     if (row.term) {
       const t = document.createElement('span')
       t.className = 'seg-term'
-      t.textContent = '术语 ' + row.term + ' → ' + row.termTranslation
+      t.textContent = t('sec.rules.term', { term: row.term, translation: row.termTranslation })
       line.appendChild(t)
     }
     out.appendChild(line)
@@ -240,7 +253,7 @@ function renderPreview(res, sample) {
 function previewOne(pattern) {
   const sample = ($('ruleSample') && $('ruleSample').value) || ''
   if (!sample) {
-    renderPreview({ error: '先在下面那个框里粘一条真实词条' })
+    renderPreview({ error: t('sec.rules.needSample') })
     return
   }
   api.unslothPreview({ text: sample, rules: pattern ? [{ id: 'tmp', pattern: pattern, enabled: true }] : [] })
@@ -267,7 +280,7 @@ function saveUnsloth(patch) {
     port: portText
   }, patch || {}).then((next) => {
     if (next) { snap = next; apply() }
-    status('本机模型设置已保存')
+    status(t('status.localSaved'))
     return next
   })
 }
@@ -289,7 +302,7 @@ function wireRules() {
     $('rulePreview').addEventListener('click', () => {
       const sample = ($('ruleSample') && $('ruleSample').value) || ''
       if (!sample) {
-        renderPreview({ error: '先在框里粘一条真实词条' })
+        renderPreview({ error: t('sec.rules.needSample') })
         return
       }
       api.unslothPreview({ text: sample, rules: currentRules() })
@@ -318,8 +331,8 @@ function renderPlugins() {
     for (const p of list) {
       const tr = document.createElement('tr')
       tr.appendChild(td(p.name, 'name'))
-      tr.appendChild(td(p.kind === 'css' ? '样式' : '脚本'))
-      tr.appendChild(td((p.matches || []).join(' ') || '全部页面'))
+      tr.appendChild(td(p.kind === 'css' ? t('sec.plugins.kindStyle') : t('sec.plugins.kindScript')))
+      tr.appendChild(td((p.matches || []).join(' ') || t('sec.plugins.allPages')))
       tr.appendChild(td(Math.round(p.bytes / 102.4) / 10 + ' KB'))
       const box = document.createElement('td')
       const cb = document.createElement('input')
@@ -335,35 +348,35 @@ function renderPlugins() {
 }
 
 function refreshPluginHint() {
-  $('pluginHint').textContent = '插件文件夹里的改动要重载窗口才生效'
+  $('pluginHint').textContent = t('sec.plugins.reloadHint')
 }
 
 function accountLabel(account) {
-  if (!account || account === 'default') return '默认窗口'
+  if (!account || account === 'default') return t('common.defaultWindow')
   const a = ((snap && snap.accounts) || []).find((x) => x.id === account)
   return (a && a.name) || account
 }
 
 // 站点标题形如「术语 - 某项目 - ParaTranz」，提示里不需要那个尾巴
-function pageTitleOf(t) {
-  const stripped = String(t.title || '').replace(/\s*[-–]\s*ParaTranz\s*$/i, '').trim()
-  return stripped || t.url
+function pageTitleOf(target) {
+  const stripped = String(target.title || '').replace(/\s*[-–]\s*ParaTranz\s*$/i, '').trim()
+  return stripped || target.url
 }
 
 function renderTarget() {
   const btn = $('blockCurrent')
   const hint = $('blockCurrentHint')
   if (!btn || !hint) return Promise.resolve()
-  return api.currentTarget().then((t) => {
-    if (!t) {
+  return api.currentTarget().then((target) => {
+    if (!target) {
       btn.disabled = true
-      btn.textContent = '屏蔽当前页面'
-      hint.textContent = '站点窗口当前不在项目页或用户页上'
+      btn.textContent = t('sec.blockCurrent.button')
+      hint.textContent = t('sec.blockCurrent.notOnPage')
       return
     }
     btn.disabled = false
-    btn.textContent = (t.kind === 'project' ? '屏蔽本项目 ' : '屏蔽此用户 ') + t.id
-    hint.textContent = accountLabel(t.account) + '：' + pageTitleOf(t)
+    btn.textContent = (target.kind === 'project' ? t('sec.blockCurrent.blockProject') : t('sec.blockCurrent.blockUser')) + target.id
+    hint.textContent = accountLabel(target.account) + ': ' + pageTitleOf(target)
   })
 }
 
@@ -399,7 +412,7 @@ const api = window.ptManage
 function renderLoginAccounts() {
   const sel = $('loginAccount')
   if (!sel) return
-  const list = [{ id: 'default', name: '默认窗口' }].concat((snap && snap.accounts) || [])
+  const list = [{ id: 'default', name: t('common.defaultWindow') }].concat((snap && snap.accounts) || [])
   const previous = sel.value
   sel.textContent = ''
   for (const a of list) {
@@ -410,7 +423,7 @@ function renderLoginAccounts() {
   }
   if (previous) sel.value = previous
   api.whoami(sel.value).then((who) => {
-    $('loginState').textContent = who.logged ? ('已登录：' + (who.nickname || who.username)) : '未登录'
+    $('loginState').textContent = who.logged ? t('sec.login.loggedIn', { name: who.nickname || who.username }) : t('sec.login.notLogged')
     $('loginState').className = who.logged ? '' : 'empty'
   })
 }
@@ -470,6 +483,17 @@ function wire() {
   } else if (wikiLink) {
     wikiLink.style.display = 'none'
   }
+  // ---- 界面语言 ----
+  if ($('uiLanguage')) {
+    $('uiLanguage').addEventListener('change', () => {
+      const val = $('uiLanguage').value
+      i18n.setLocale(val)
+      i18n.applyDom(document)
+      // 动态生成的内容（列表、预览）要重新渲染一次才会跟着换语言
+      apply()
+      api.setSettings({ language: val }).then((next) => { snap = next; status(t('status.saved')) })
+    })
+  }
   wireSectionNav()
   $('blockCurrent').addEventListener('click', () => api.blockCurrent().then(apply).then(renderTarget))
   // 他是先在站点窗口翻到那一页、再切回这个窗口的，所以聚焦时重新读一次当前页面
@@ -477,11 +501,11 @@ function wire() {
   $('revealAll').addEventListener('change', (e) => api.setRevealAll(e.target.checked).then(apply).then(() => { if (e.target.checked) unblockHint() }))
   $('addProject').addEventListener('click', () => {
     const id = Number($('projectId').value.trim())
-    if (!Number.isFinite(id) || id <= 0) return status('请输入数字项目 ID', true)
+    if (!Number.isFinite(id) || id <= 0) return status(t('status.needProjectId'), true)
     const res = api.addProject({ id: id, name: $('projectName').value.trim() })
     Promise.resolve(res).then((r) => {
       if (r && !r.ok) status(r.error, true)
-      else { $('projectId').value = ''; $('projectName').value = ''; status('已加入屏蔽名单') }
+      else { $('projectId').value = ''; $('projectName').value = ''; status(t('status.added')) }
     })
   })
   $('addUser').addEventListener('click', () => {
@@ -490,11 +514,11 @@ function wire() {
     const res = api.addUser({ id: Number.isFinite(id) && id > 0 ? id : null, username: name })
     Promise.resolve(res).then((r) => {
       if (r && !r.ok) status(r.error, true)
-      else { $('userId').value = ''; $('userName').value = ''; status('已加入屏蔽名单') }
+      else { $('userId').value = ''; $('userName').value = ''; status(t('status.added')) }
     })
   })
   $('addAccount').addEventListener('click', () => {
-    const name = $('accountName').value.trim() || '账号'
+    const name = $('accountName').value.trim() || t('sec.accounts.defaultName')
     api.accountAdd(name).then((next) => {
       $('accountName').value = ''
       apply(next)
@@ -506,7 +530,7 @@ function wire() {
   $('closeToTray').addEventListener('change', (e) => api.setSettings({ closeToTray: e.target.checked }))
   $('fabOn').addEventListener('change', (e) => api.setSettings({ showPageFab: e.target.checked }))
   $('autoClearMail').addEventListener('change', (e) => {
-    if (e.target.checked && !confirm('开启后，客户端会调用站点接口把被屏蔽者的会话标记为已读。这会改动服务器上的已读状态，且不可撤销。确认开启？')) {
+    if (e.target.checked && !confirm(t('sec.behavior.autoClearConfirm'))) {
       e.target.checked = false
       return
     }
@@ -530,30 +554,30 @@ function wire() {
     const portText = ($('unslothPort') && $('unslothPort').value || '').trim()
     const port = Number(portText)
     btn.disabled = true
-    out.textContent = '正在连接…'
+    out.textContent = t('sec.local.connecting')
     out.className = 'empty'
     api.unslothProbe(port > 0 ? Math.floor(port) : null).then((r) => {
       btn.disabled = false
       if (r && r.ok) {
         const list = (r.models || []).slice(0, 4).join('、')
-        out.textContent = '连接成功（端口 ' + r.port + '）' +
-          (list ? '，模型：' + list + ((r.models || []).length > 4 ? ' …' : '') : '') +
+        out.textContent = t('sec.local.probeOk', { port: r.port }) +
+          (list ? t('sec.local.probeModels', { models: list }) + ((r.models || []).length > 4 ? ' …' : '') : '') +
           (r.note ? '；' + r.note : '')
         out.className = ''
       } else {
-        out.textContent = '连接失败：' + ((r && r.error) || '未知错误') +
-          '。本机模型服务开着吗？端口对吗？'
+        out.textContent = t('sec.local.probeFail', { error: (r && r.error) || t('sec.local.unknownError') }) +
+          t('sec.local.probeFailHint')
         out.className = 'err'
       }
     }).catch((e) => {
       btn.disabled = false
-      out.textContent = '连接失败：' + String(e && e.message ? e.message : e)
+      out.textContent = t('sec.local.probeFail', { error: String(e && e.message ? e.message : e) })
       out.className = 'err'
     })
   })
-  $('export').addEventListener('click', () => api.exportList().then((r) => status(r.ok ? '已导出 ' + r.path : r.error, !r.ok)))
+  $('export').addEventListener('click', () => api.exportList().then((r) => status(r.ok ? t('status.exportedPath', { path: r.path }) : r.error, !r.ok)))
   $('import').addEventListener('click', () => api.importList().then((r) => {
-    if (r.ok) status('导入完成，新增 ' + r.added + ' 条')
+    if (r.ok) status(t('status.imported', { n: r.added }))
     else status(r.error, true)
   }))
   $('openSite').addEventListener('click', () => api.openSite({}))
@@ -564,11 +588,11 @@ function wire() {
   $('doLogin').addEventListener('click', () => {
     const btn = $('doLogin')
     btn.disabled = true
-    $('loginState').textContent = '正在换取登录状态…'
+    $('loginState').textContent = t('sec.login.exchanging')
     api.loginWithToken({ account: $('loginAccount').value, token: $('loginToken').value }).then((r) => {
       btn.disabled = false
       if (r.ok) {
-        $('loginState').textContent = '已登录：' + r.nickname
+        $('loginState').textContent = t('sec.login.loggedIn', { name: r.nickname })
         $('loginState').className = ''
         $('loginToken').value = ''
         api.openSite({ account: $('loginAccount').value })
@@ -582,7 +606,12 @@ function wire() {
 }
 
 api.get().then((next) => {
-  snap = next
-  apply()
+    snap = next
+    // 先把语言定下来，再渲染，避免中文闪一下
+    const lang = (next && next.settings && next.settings.language) || 'auto'
+    i18n.setLocale(lang)
+    if ($('uiLanguage')) $('uiLanguage').value = lang
+    i18n.applyDom(document)
+    apply()
   wire()
 })

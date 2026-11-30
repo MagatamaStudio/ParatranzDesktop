@@ -5,6 +5,10 @@ const store = require('./store')
 const windows = require('./windows')
 const manage = require('./manage')
 const pure = require('../shared/pure')
+const i18n = require('../shared/i18n')
+
+// 界面语言由 index.js 在启动时设好；这里只负责取词。
+const t = (key, params) => i18n.t(key, params)
 
 let revealMenuItem = null
 let localModelMenuItem = null
@@ -106,7 +110,7 @@ function toolbarTemplate(win) {
   // 屏蔽相关的入口不放在这儿：设置窗口里已经有「从当前页面屏蔽」和「临时显示」，
   // 顶栏再放一遍就是同一件事出现两次。
   items.push({
-    label: '本机模型',
+    label: t('menu.localModel'),
     type: 'checkbox',
     checked: u.enabled === true,
     click: toggleLocalModel
@@ -114,24 +118,24 @@ function toolbarTemplate(win) {
 
   // —— 去别处 ——
   items.push({ type: 'separator' })
-  items.push({ label: '设置…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() })
+  items.push({ label: t('menu.settings'), accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() })
 
   const accounts = snap.accounts || []
   if (accounts.length) {
     items.push({
-      label: '打开账号窗口',
-      submenu: [{ label: '默认窗口', click: () => windows.createSiteWindow({}) }].concat(
+      label: t('menu.openAccounts'),
+      submenu: [{ label: t('menu.defaultWindow'), click: () => windows.createSiteWindow({}) }].concat(
         accounts.map((a) => ({ label: a.name, click: () => windows.createSiteWindow({ account: a.id }) }))
       )
     })
   } else {
-    items.push({ label: '新建窗口', accelerator: 'CmdOrCtrl+Shift+W', click: () => windows.createSiteWindow({}) })
+    items.push({ label: t('menu.newWindow'), accelerator: 'CmdOrCtrl+Shift+W', click: () => windows.createSiteWindow({}) })
   }
 
   // —— 第四段：开发者与出口 ——
   items.push({ type: 'separator' })
   items.push({
-    label: '开发者工具',
+    label: t('menu.devTools'),
     accelerator: 'CmdOrCtrl+Alt+I',
     click: () => {
       if (!win || win.isDestroyed()) return
@@ -143,7 +147,7 @@ function toolbarTemplate(win) {
     }
   })
   items.push({
-    label: '在浏览器中打开',
+    label: t('menu.openInBrowser'),
     click: () => {
       const siteWc = windows.siteContentsOf(win)
       shell.openExternal(siteWc ? siteWc.getURL() : 'https://paratranz.cn/')
@@ -151,7 +155,7 @@ function toolbarTemplate(win) {
   })
 
   items.push({ type: 'separator' })
-  items.push({ label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => require('electron').app.quit() })
+  items.push({ label: t('menu.quit'), accelerator: 'CmdOrCtrl+Q', click: () => require('electron').app.quit() })
 
   return items
 }
@@ -187,45 +191,45 @@ function pageContextMenu(win, params) {
     return false
   }
   items.push({
-    label: '后退',
+    label: t('menu.back'),
     enabled: !!call('canGoBack', 'canGoBack'),
     click: () => call('goBack', 'goBack')
   })
   items.push({
-    label: '前进',
+    label: t('menu.forward'),
     enabled: !!call('canGoForward', 'canGoForward'),
     click: () => call('goForward', 'goForward')
   })
-  items.push({ label: '重新加载', click: () => wc.reload() })
+  items.push({ label: t('menu.reload'), click: () => wc.reload() })
 
   // —— 链接 ——
   if (p.linkURL) {
     sep()
-    items.push({ label: '在新窗口打开链接', click: () => windows.createSiteWindow({ url: p.linkURL }) })
-    items.push({ label: '在浏览器中打开链接', click: () => shell.openExternal(p.linkURL) })
-    items.push({ label: '复制链接地址', click: () => clipboard.writeText(p.linkURL) })
+    items.push({ label: t('menu.openLinkNewWindow'), click: () => windows.createSiteWindow({ url: p.linkURL }) })
+    items.push({ label: t('menu.openLinkBrowser'), click: () => shell.openExternal(p.linkURL) })
+    items.push({ label: t('menu.copyLink'), click: () => clipboard.writeText(p.linkURL) })
   }
 
   // —— 图片 ——
   if (p.mediaType === 'image' && p.srcURL) {
     sep()
-    items.push({ label: '复制图片', click: () => wc.copyImageAt(p.x, p.y) })
-    items.push({ label: '复制图片地址', click: () => clipboard.writeText(p.srcURL) })
-    items.push({ label: '图片另存为…', click: () => wc.downloadURL(p.srcURL) })
+    items.push({ label: t('menu.copyImage'), click: () => wc.copyImageAt(p.x, p.y) })
+    items.push({ label: t('menu.copyImageUrl'), click: () => clipboard.writeText(p.srcURL) })
+    items.push({ label: t('menu.saveImage'), click: () => wc.downloadURL(p.srcURL) })
   }
 
   // —— 编辑 ——
   const flags = p.editFlags || {}
   sep()
-  if (p.isEditable) items.push({ label: '剪切', enabled: !!flags.canCut, role: 'cut' })
-  items.push({ label: '复制', enabled: !!(flags.canCopy || p.selectionText), role: 'copy' })
-  if (p.isEditable) items.push({ label: '粘贴', enabled: !!flags.canPaste, role: 'paste' })
-  items.push({ label: '全选', enabled: flags.canSelectAll === undefined ? true : !!flags.canSelectAll, role: 'selectAll' })
+  if (p.isEditable) items.push({ label: t('menu.cut'), enabled: !!flags.canCut, role: 'cut' })
+  items.push({ label: t('menu.copy'), enabled: !!(flags.canCopy || p.selectionText), role: 'copy' })
+  if (p.isEditable) items.push({ label: t('menu.paste'), enabled: !!flags.canPaste, role: 'paste' })
+  items.push({ label: t('menu.selectAll'), enabled: flags.canSelectAll === undefined ? true : !!flags.canSelectAll, role: 'selectAll' })
 
   // —— 开发者 ——
   sep()
   items.push({
-    label: '检查',
+    label: t('menu.inspect'),
     click: () => {
       // 注入引擎占着 CDP 会话，开 DevTools 前必须先让出
       require('./injector').detachForDevTools(wc)
@@ -243,47 +247,47 @@ function pageContextMenu(win, params) {
 function installAppMenu() {
   const template = [
     {
-      label: '文件',
+      label: t('menu.file'),
       submenu: [
-        { label: '新建窗口（默认账号）', accelerator: 'CmdOrCtrl+Shift+W', click: () => windows.createSiteWindow({}) },
-        { label: '设置…', accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() },
+        { label: t('menu.newWindowDefault'), accelerator: 'CmdOrCtrl+Shift+W', click: () => windows.createSiteWindow({}) },
+        { label: t('menu.settings'), accelerator: 'CmdOrCtrl+Shift+B', click: () => manage.openManageWindow() },
         { type: 'separator' },
-        { label: '退出', accelerator: 'CmdOrCtrl+Q', click: () => { require('electron').app.quit() } }
+        { label: t('menu.quit'), accelerator: 'CmdOrCtrl+Q', click: () => { require('electron').app.quit() } }
       ]
     },
     {
-      label: '屏蔽',
+      label: t('menu.block'),
       submenu: [
-        { label: '屏蔽当前项目 / 当前用户', accelerator: 'CmdOrCtrl+Shift+X', click: (item, win) => blockCurrentPage(win) },
+        { label: t('menu.blockCurrent'), accelerator: 'CmdOrCtrl+Shift+X', click: (item, win) => blockCurrentPage(win) },
         revealMenuItem = {
-          label: '临时显示被屏蔽内容',
+          label: t('menu.revealBlocked'),
           type: 'checkbox',
           checked: !!store.snapshot().reveal.all,
           click: toggleRevealAll
         },
         { type: 'separator' },
-        { label: '设置…', click: () => manage.openManageWindow() }
+        { label: t('menu.settings'), click: () => manage.openManageWindow() }
       ]
     },
     {
-      label: '本机模型',
+      label: t('menu.localModel'),
       submenu: [
         localModelMenuItem = {
-          label: '允许连接本机模型服务',
+          label: t('menu.localModelEnable'),
           type: 'checkbox',
           checked: localModelSettings().enabled === true,
           click: toggleLocalModel
         },
-        { label: '本机模型设置…', click: () => manage.openManageWindow() }
+        { label: t('menu.localModelSettings'), click: () => manage.openManageWindow() }
       ]
     },
     {
-      label: '视图',
+      label: t('menu.view'),
       submenu: [
-        { label: '重新加载', accelerator: 'CmdOrCtrl+R', role: 'reload' },
-        { label: '强制重新加载', role: 'forceReload' },
+        { label: t('menu.reload'), accelerator: 'CmdOrCtrl+R', role: 'reload' },
+        { label: t('menu.forceReload'), role: 'forceReload' },
         {
-          label: '开发者工具',
+          label: t('menu.devTools'),
           accelerator: 'CmdOrCtrl+Alt+I',
           click: (item, win) => {
             const siteWc = win ? windows.siteContentsOf(win) : null
@@ -293,22 +297,22 @@ function installAppMenu() {
           }
         },
         { type: 'separator' },
-        { label: '放大', role: 'zoomIn' },
-        { label: '缩小', role: 'zoomOut' },
-        { label: '实际大小', role: 'resetZoom' }
+        { label: t('menu.zoomIn'), role: 'zoomIn' },
+        { label: t('menu.zoomOut'), role: 'zoomOut' },
+        { label: t('menu.zoomReset'), role: 'resetZoom' }
       ]
     },
     {
-      label: '窗口',
+      label: t('menu.window'),
       submenu: [
-        { label: '最小化', role: 'minimize' },
-        { label: '关闭', role: 'close' }
+        { label: t('menu.minimize'), role: 'minimize' },
+        { label: t('menu.close'), role: 'close' }
       ]
     },
     {
-      label: '帮助',
+      label: t('menu.help'),
       submenu: [
-        { label: 'Paratranz 网站', click: () => shell.openExternal('https://paratranz.cn/') }
+        { label: t('menu.site'), click: () => shell.openExternal('https://paratranz.cn/') }
       ]
     }
   ]

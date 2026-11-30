@@ -7,6 +7,10 @@ const store = require('./store')
 const windows = require('./windows')
 const manage = require('./manage')
 const menu = require('./menu')
+const i18n = require('../shared/i18n')
+
+// 界面语言由 index.js 在启动时设好；这里只负责取词。
+const t = (key, params) => i18n.t(key, params)
 
 let tray = null
 
@@ -111,16 +115,16 @@ function buildMenu() {
   const snap = store.snapshot()
   const u = (snap.settings && snap.settings.unsloth) || { enabled: false }
   const template = [
-    { label: '显示 Paratranz 窗口', click: focusMain },
+    { label: t('tray.show'), click: focusMain },
     { label: '设置…', click: () => manage.openManageWindow() },
     {
-      label: '临时显示被屏蔽内容',
+      label: t('tray.reveal'),
       type: 'checkbox',
       checked: !!(snap.reveal && snap.reveal.all),
       click: () => menu.toggleRevealAll()
     },
     {
-      label: '本机模型',
+      label: t('tray.localModel'),
       type: 'checkbox',
       checked: u.enabled === true,
       click: () => menu.toggleLocalModel()
@@ -131,7 +135,7 @@ function buildMenu() {
     template.push({ label: '打开账号「' + a.name + '」', click: () => windows.createSiteWindow({ account: a.id }) })
   }
   if (snap.accounts.length) template.push({ type: 'separator' })
-  template.push({ label: '退出', click: () => require('electron').app.quit() })
+  template.push({ label: t('tray.quit'), click: () => require('electron').app.quit() })
   return Menu.buildFromTemplate(template)
 }
 
@@ -182,7 +186,7 @@ function hintHidden() {
   store.updateSettings({ trayHintShown: true })
   try {
     tray.displayBalloon({
-      title: '已最小化到托盘',
+      title: t('tray.minimizedTitle'),
       content: '窗口收进了右下角托盘（可能被折叠进溢出区，点那个小箭头能看到）。再次运行本程序也会把窗口唤回来。想让它关窗就真退出，在「设置」里取消勾选「关闭主窗口时留在托盘」。',
       iconType: 'info',
       duration: 8000

@@ -164,3 +164,34 @@ h3 { font-size: 13px; margin: 18px 0 6px; color: #9fc4e8; }
 .seg-k code { color: #8a8a8a; }
 .seg-term { color: #ffb86c; font-size: 12px; }
 .hint.err { color: #ff8a8a; }
+/* ---------------- 头部语言选择 ---------------- */
+.lang-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 12px;
+  font-size: 13px;
+  color: #9fc4e8;
+  font-weight: normal;
+}
+
+.lang-pick select {
+  width: auto;
+  min-width: 108px;
+  padding: 2px 6px;
+  font-size: 13px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+header .reveal-all { margin-left: auto; }
+
+@media (max-width: 560px) {
+  header .reveal-all { margin-left: 0; }
+  .lang-pick { margin-left: 0; }
+}

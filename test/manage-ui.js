@@ -27,6 +27,7 @@ function ok(name, cond, extra) {
 const root = path.join(__dirname, '..')
 const html = fs.readFileSync(path.join(root, 'src/ui/manage.html'), 'utf8')
 const jsSrc = fs.readFileSync(path.join(root, 'src/ui/manage.js'), 'utf8')
+const i18nSrc = fs.readFileSync(path.join(root, 'src/shared/i18n.js'), 'utf8')
 
 // ---- 从 html 里把所有 id 建出来，保证元素齐全 ----
 const ids = []
@@ -110,6 +111,8 @@ const snapState = {
   blocklist: { projects: [], users: [] },
   reveal: { all: false },
   settings: {
+    // 固定成中文：这个测试断言的是中文界面文案
+    language: 'zh',
     notifications: true, notifyIntervalSec: 45, closeToTray: true, showPageFab: true,
     autoClearBlockedMail: false, dumpShapes: false,
     unsloth: { enabled: true, compat: false, port: 8888, resolveNames: false, rules: [] }
@@ -194,7 +197,11 @@ vm.createContext(sandbox)
 
 let loadError = null
 try {
-  vm.runInContext(jsSrc, sandbox, { filename: 'manage.js' })
+// 真实页面里 manage.html 先加载 i18n.js；这里照做，否则 t() 会退化成返回 key
+vm.runInContext(i18nSrc, sandbox, { filename: 'i18n.js' })
+win.__ptI18n = sandbox.__ptI18n
+ok('i18n 已加载到页面', Boolean(win.__ptI18n))
+vm.runInContext(jsSrc, sandbox, { filename: 'manage.js' })
 } catch (e) {
   loadError = e
 }
