@@ -67,7 +67,7 @@ setup 会在 npm install 之后补一次 Electron 二进制。这一步不能省
 
 覆盖范围：设置页全部文案、原生菜单、托盘菜单、确认框。站点页面本身的语言由 ParaTranz 自己决定，不受影响。
 
-翻译源文件在 `src/shared/i18n.<lang>.json`，运行时内联进 `src/shared/i18n.js`（页面在 file:// 和 Android assets 下都加载不了外部 json，所以内嵌）。要改词条就改 json，然后重新生成内联块。
+翻译源文件在 `src/ui/i18n.<lang>.json`，运行时内联进 `src/ui/i18n.js`（页面在 file:// 和 Android assets 下都加载不了外部 json，所以内嵌）。要改词条就改 json，跑 `node scripts/inline-i18n.cjs` 重新生成内联块，再 `npm test` —— 测试会直接报出哪个 key 漏翻。
 
 
 ## 设置窗口

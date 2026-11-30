@@ -11,7 +11,7 @@ val syncWebAssets = tasks.register<Copy>("syncWebAssets") {
     from(repoRoot.resolve("src/ui/manage.html"))
     from(repoRoot.resolve("src/ui/manage.js"))
     from(repoRoot.resolve("src/ui/manage.css"))
-        from(repoRoot.resolve("src/shared/i18n.js"))
+        from(repoRoot.resolve("src/ui/i18n.js"))
     into(layout.buildDirectory.dir("generated/webAssets"))
 }
 
@@ -23,8 +23,8 @@ android {
         applicationId = "cn.paratranz.desktop"
         minSdk = 26
         targetSdk = 34
-        versionCode = 35
-        versionName = "0.2.17"
+        versionCode = 36
+        versionName = "0.2.18"
     }
 
     buildTypes {

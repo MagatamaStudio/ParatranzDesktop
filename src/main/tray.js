@@ -7,7 +7,7 @@ const store = require('./store')
 const windows = require('./windows')
 const manage = require('./manage')
 const menu = require('./menu')
-const i18n = require('../shared/i18n')
+const i18n = require('../ui/i18n')
 
 // 界面语言由 index.js 在启动时设好；这里只负责取词。
 const t = (key, params) => i18n.t(key, params)

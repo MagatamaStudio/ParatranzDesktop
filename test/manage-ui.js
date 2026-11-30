@@ -27,7 +27,7 @@ function ok(name, cond, extra) {
 const root = path.join(__dirname, '..')
 const html = fs.readFileSync(path.join(root, 'src/ui/manage.html'), 'utf8')
 const jsSrc = fs.readFileSync(path.join(root, 'src/ui/manage.js'), 'utf8')
-const i18nSrc = fs.readFileSync(path.join(root, 'src/shared/i18n.js'), 'utf8')
+const i18nSrc = fs.readFileSync(path.join(root, 'src/ui/i18n.js'), 'utf8')
 
 // ---- 从 html 里把所有 id 建出来，保证元素齐全 ----
 const ids = []

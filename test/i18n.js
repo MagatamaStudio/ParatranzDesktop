@@ -8,7 +8,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const i18n = require('../src/shared/i18n')
+const i18n = require('../src/ui/i18n')
 
 let failed = 0
 let passed = 0
@@ -63,7 +63,7 @@ check('多占位符', i18n.t('dialog.blockMessage', { label: 'project 1' }), 'Bl
 const zhKeys = Object.keys(i18n.ZH)
 ok('中文 key 有足够多', zhKeys.length > 100, zhKeys.length)
 
-const dir = path.join(__dirname, '..', 'src', 'shared')
+const dir = path.join(__dirname, '..', 'src', 'ui')
 for (const lang of ['en', 'ja', 'ru']) {
   const f = path.join(dir, 'i18n.' + lang + '.json')
   ok(lang + ' 语言包存在', fs.existsSync(f), f)

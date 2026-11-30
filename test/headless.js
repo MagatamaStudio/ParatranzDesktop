@@ -225,6 +225,17 @@ try {
 // ---------------- 管理页 DOM 里的新元素 id 都存在 ----------------
 try {
   const html = fs.readFileSync(path.join(root, 'src/ui/manage.html'), 'utf8')
+
+  // 页面里引用的本地脚本 / 样式必须真实存在。
+  // 路径写错时浏览器只是静默 404，界面上表现为「功能没生效」，极难发现 ——
+  // 0.2.17 的 i18n 就是栽在这上面（文件在 src/shared，script 却按 src/ui 相对找）。
+  const refs = []
+  for (const m of html.matchAll(/(?:src|href)=\"([^\"#]+\.(?:js|css))\"/g)) refs.push(m[1])
+  check('页面至少引用了 2 个本地资源', refs.length >= 2, refs)
+  for (const ref of refs) {
+    if (/^https?:/.test(ref)) continue
+    check('页面资源存在: ' + ref, fs.existsSync(path.join(root, 'src/ui', ref)))
+  }
   const ids = ['unslothOn', 'unslothCompat', 'unslothPort', 'unslothProbe', 'unslothState']
   for (const id of ids) check('manage.html 有 #' + id, html.includes('id="' + id + '"'))
 

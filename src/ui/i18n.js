@@ -255,7 +255,7 @@
     'status.exportedPath': '已导出到 {path}'
   }
   // ---- 内联语言包开始 ----
-  // 由 _inline.cjs 从 i18n.<lang>.json 生成，别手改这里；改 json 再重新生成。
+  // 由 scripts/inline-i18n.cjs 从 i18n.<lang>.json 生成，别手改这里；改 json 再重新生成。
   var EN = {
     "lang.name": "English",
     "app.title": "Settings",
@@ -847,7 +847,6 @@
     "status.exportedPath": "Экспортировано в {path}"
   }
   // ---- 内联语言包结束 ----
-
 
   // ---------------- 引擎 ----------------
 
