@@ -24,6 +24,7 @@
       <a href="#secPlugins" data-sec="secPlugins">插件</a>
       <a href="#unslothSection" data-sec="unslothSection" id="navUnsloth">本机模型</a>
       <a href="#secLanShare" data-sec="secLanShare" id="navLanShare">共享给局域网</a>
+      <a href="#secLanClient" data-sec="secLanClient" id="navLanClient">连接电脑上的模型</a>
       <a href="#secBehavior" data-sec="secBehavior">提醒与行为</a>
     </div>
   </nav>
@@ -168,6 +169,29 @@
 
     <p class="hint">只在当前这一张网卡上监听，不会绑到所有网卡。开启后同网段任何设备都能用你的模型，用完记得关。</p>
   </section>
+  <section id="secLanClient">
+    <h2>连接电脑上的模型</h2>
+    <p class="hint">电脑上的客户端开「共享给局域网」之后，在这里确认能不能连上。</p>
+
+    <div class="row">
+      <label for="lanClientAddr">电脑地址</label>
+      <input type="text" id="lanClientAddr" placeholder="192.168.10.5:8889" size="24">
+      <button id="lanClientTest" class="ghost">测试</button>
+    </div>
+
+    <div class="row">
+      <span class="hint" id="lanClientState">填上电脑的地址再点测试</span>
+    </div>
+
+    <div class="row">
+      <label for="lanClientBase">站点里填这个</label>
+      <input type="text" id="lanClientBase" readonly size="36" placeholder="测试通过后这里显示 Base URL">
+      <button id="lanClientCopy" class="ghost">复制</button>
+    </div>
+
+    <p class="hint">这一步只是确认网络通不通。真正的模型地址要填在站点自己的设置里：个人资料 → AI 服务 → 添加 AI 服务商。</p>
+  </section>
+
   <section id="secBehavior">
       <h2>提醒与行为</h2>
       <label><input type="checkbox" id="notifyOn"> 新消息 / 被审核时弹系统通知</label>

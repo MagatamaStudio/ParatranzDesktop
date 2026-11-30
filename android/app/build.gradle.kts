@@ -22,8 +22,8 @@ android {
         applicationId = "cn.paratranz.desktop"
         minSdk = 26
         targetSdk = 34
-        versionCode = 32
-        versionName = "0.2.14"
+        versionCode = 33
+        versionName = "0.2.15"
     }
 
     buildTypes {

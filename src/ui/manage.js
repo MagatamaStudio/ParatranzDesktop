@@ -351,6 +351,76 @@ function wireLanShare() {
     if ($('lanShareOn') && $('lanShareOn').checked) refreshLanShare().catch(() => {})
   }, 3000)
 }
+// ---------------- 连接电脑上的模型（仅手机端） ----------------
+// 手机上站点是 https、模型是 http，页面里直接 fetch 会被混合内容和 CORS 拦掉，
+// 报错看不出真实原因。这里让原生发一次 GET /v1/models，把「地址不对」和
+// 「浏览器策略拦了」区分开。桌面端没有这个通道，整节自动收起。
+
+const LAN_CLIENT_KEY = 'pt.lanClient.addr'
+
+function lanClientStored() {
+  try { return window.localStorage.getItem(LAN_CLIENT_KEY) || '' } catch (e) { return '' }
+}
+
+function lanClientSave(addr) {
+  try { window.localStorage.setItem(LAN_CLIENT_KEY, addr) } catch (e) {}
+}
+
+function wireLanClient() {
+  if (typeof api.lanModelTest !== 'function') {
+    if ($('secLanClient')) $('secLanClient').style.display = 'none'
+    if ($('navLanClient')) $('navLanClient').style.display = 'none'
+    return
+  }
+  if (!$('lanClientAddr')) return
+
+  const saved = lanClientStored()
+  if (saved) $('lanClientAddr').value = saved
+
+  $('lanClientTest').addEventListener('click', () => {
+    const addr = String($('lanClientAddr').value || '').trim()
+    if (!addr) {
+      $('lanClientState').textContent = '先填电脑的地址，比如 192.168.10.5:8889'
+      return
+    }
+    lanClientSave(addr)
+    $('lanClientState').textContent = '正在连接…'
+    $('lanClientBase').value = ''
+    api.lanModelTest(addr).then((res) => {
+      if (!res) {
+        $('lanClientState').textContent = '没有回应'
+        return
+      }
+      if (!res.ok) {
+        $('lanClientState').textContent = '连不上：' + (res.error || '未知原因')
+        return
+      }
+      const models = Array.isArray(res.models) ? res.models : []
+      $('lanClientBase').value = res.baseUrl || ''
+      $('lanClientState').textContent = models.length
+        ? '连上了，模型：' + models.join('、')
+        : '连上了，但服务没报任何模型'
+    }).catch((e) => {
+      $('lanClientState').textContent = '连不上：' + (e && e.message ? e.message : e)
+    })
+  })
+
+  $('lanClientCopy').addEventListener('click', () => {
+    const v = $('lanClientBase').value
+    if (!v) {
+      status('先点测试')
+      return
+    }
+    try {
+      navigator.clipboard.writeText(v)
+      status('已复制，粘到站点的「API 地址（端点）」里')
+    } catch (e) {
+      $('lanClientBase').select()
+      status('按 Ctrl+C 复制')
+    }
+  })
+}
+
 function wireRules() {
   if ($('ruleAdd')) {
     $('ruleAdd').addEventListener('click', () => {
@@ -603,6 +673,7 @@ function wire() {
     if ($('unslothPort')) $('unslothPort').addEventListener('change', () => saveUnsloth({}))
     wireRules()
   wireLanShare()
+  wireLanClient()
   }
   if (hasLocalModel) $('unslothProbe').addEventListener('click', () => {
     const btn = $('unslothProbe')

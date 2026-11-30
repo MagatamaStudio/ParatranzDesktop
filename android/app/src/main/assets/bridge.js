@@ -73,6 +73,8 @@
     plugins: function () { return callSync('plugins') },
     togglePlugin: function (msg) { return callSync('togglePlugin', msg) },
     openPluginFolder: function () { return callSync('importPlugins') },
+    // 手机连电脑上的模型：原生发 GET /v1/models，绕开混合内容和 CORS
+    lanModelTest: function (address) { return callAsync('lanModelTest', { address: address }) },
     onChanged: function (fn) { listeners.push(fn) }
   }
 

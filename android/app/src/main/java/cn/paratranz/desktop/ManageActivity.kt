@@ -25,8 +25,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.webkit.WebViewAssetLoader
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 
 // 复用桌面端的 manage.html / manage.js / manage.css，通过 bridge.js 把 ptManage
@@ -336,6 +339,12 @@ class ManageActivity : AppCompatActivity() {
                         runOnUiThread { openPlugins.launch(arrayOf("*/*")) }
                         "{\"ok\":true}"
                     }
+                    // 手机上连电脑的模型：原生发一次 GET /v1/models，用来确认地址对不对。
+                    // 页面上直接 fetch 会被混合内容和 CORS 拦掉，看不出真实原因。
+                    "lanModelTest" -> {
+                        lanModelTestAsync(obj(arg), requestId)
+                        "null"
+                    }
                     else -> errJson("未知方法 $method").toString()
                 }
             } catch (e: Exception) {
@@ -407,6 +416,53 @@ class ManageActivity : AppCompatActivity() {
                 .put("logged", who.logged)
                 .put("username", who.username)
                 .put("nickname", who.nickname))
+        }
+    }
+
+    // 手机连电脑上的模型：把用户填的地址归一化，再原生发一次 GET /v1/models。
+    // 原生请求不受混合内容和 CORS 限制，所以能区分「地址不对」和「浏览器策略拦了」。
+    private fun lanModelTestAsync(arg: JSONObject, requestId: String) {
+        var raw = arg.optString("address").trim()
+        if (raw.startsWith("http://")) raw = raw.substring(7)
+        if (raw.startsWith("https://")) raw = raw.substring(8)
+        val slash = raw.indexOf('/')
+        if (slash >= 0) raw = raw.substring(0, slash)
+        val base = if (raw.contains(':')) raw else "$raw:8889"
+
+        net.execute {
+            val out = try {
+                val conn = URL("http://$base/v1/models").openConnection() as HttpURLConnection
+                conn.connectTimeout = 4000
+                conn.readTimeout = 4000
+                conn.requestMethod = "GET"
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+
+                if (code in 200..299) {
+                    val ids = ArrayList<String>()
+                    try {
+                        val arr = JSONObject(body).optJSONArray("data")
+                        if (arr != null) {
+                            for (i in 0 until arr.length()) {
+                                val id = arr.optJSONObject(i)?.optString("id") ?: ""
+                                if (id.isNotEmpty()) ids.add(id)
+                            }
+                        }
+                    } catch (e: Exception) {
+                    }
+                    JSONObject()
+                        .put("ok", true)
+                        .put("baseUrl", "http://$base/v1")
+                        .put("models", JSONArray(ids))
+                } else {
+                    errJson("HTTP $code（模型服务开着吗？地址和端口对吗？）")
+                }
+            } catch (e: Exception) {
+                errJson(e.message ?: "连接失败")
+            }
+            reply(requestId, out)
         }
     }
 
